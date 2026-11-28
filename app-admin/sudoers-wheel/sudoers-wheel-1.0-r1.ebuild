@@ -15,6 +15,5 @@ src_install() {
 }
 
 pkg_postinst() {
-    elog "With /etc/sudoers.d enabled, leave the %wheel rule in /etc/sudoers commented out."
-    elog "You no longer need to merge that rule into sudoers during dispatch-conf."
+    elog "Ensure /etc/sudoers includes /etc/sudoers.d."
 }
