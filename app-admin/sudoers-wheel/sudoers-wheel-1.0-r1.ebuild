@@ -13,7 +13,3 @@ src_install() {
     newins "${FILESDIR}"/00-wheel 00-wheel
     fperms 0440 /etc/sudoers.d/00-wheel
 }
-
-pkg_postinst() {
-    elog "Ensure /etc/sudoers includes /etc/sudoers.d."
-}
