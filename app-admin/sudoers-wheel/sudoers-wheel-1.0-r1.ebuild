@@ -1,6 +1,6 @@
 EAPI=8
 
-DESCRIPTION="Installs a sudoers.d drop-in to enable wheel group sudo access"
+DESCRIPTION="Enable authenticated sudo access for wheel via sudoers.d"
 HOMEPAGE="https://www.sudo.ws/"
 LICENSE="public-domain"
 SLOT="0"
