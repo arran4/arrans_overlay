@@ -1,0 +1,28 @@
+# Temporary bootstrap; remove once the two Manifests are committed.
+name: Pizza Legacy manifest bootstrap
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/pizzalegacy-manifest-bootstrap.yml'
+permissions:
+  contents: read
+jobs:
+  distfiles:
+    if: github.head_ref == 'add/pizzalegacy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify release archives and print Manifest entries
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest() {
+            local url="$1" file="$2"
+            curl --fail --location --retry 2 --max-time 90 --output "$file" "$url"
+            tar -tzf "$file" > "$file.list"
+            head -n 8 "$file.list"
+            printf 'DIST %s %s BLAKE2B %s SHA512 %s\n' "$file" "$(stat -c %s "$file")" "$(b2sum "$file" | cut -d ' ' -f1)" "$(sha512sum "$file" | cut -d ' ' -f1)"
+          }
+          manifest 'https://github.com/Wohlstand/libADLMIDI/archive/refs/tags/v1.6.1.tar.gz' libadlmidi-1.6.1.tar.gz
+          manifest 'https://codeberg.org/cowomaly/pizzalegacy/archive/v1.0.0-beta.2.tar.gz' pizzalegacy-1.0.0_beta2.tar.gz
