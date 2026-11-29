@@ -9,7 +9,8 @@ MY_PV="${PV/_beta/-beta.}"
 
 DESCRIPTION="Open-source reimplementation of Pizza Tycoon (Pizza Connection)"
 HOMEPAGE="https://pizzalegacy.nl/ https://codeberg.org/cowomaly/pizzalegacy"
-SRC_URI="https://codeberg.org/cowomaly/pizzalegacy/archive/v${MY_PV}.tar.gz -> ${P}.tar.gz"
+SRC_URI="https://codeberg.org/cowomaly/pizzalegacy/archive/v${MY_PV}.tar.gz
+	-> ${P}.tar.gz"
 S="${WORKDIR}/${PN}"
 
 LICENSE="GPL-3+ MIT Boost-1.0"
