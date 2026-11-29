@@ -7,7 +7,8 @@ inherit cmake
 
 DESCRIPTION="Software MIDI synthesizer library with OPL3 emulation"
 HOMEPAGE="https://github.com/Wohlstand/libADLMIDI"
-SRC_URI="https://github.com/Wohlstand/libADLMIDI/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz"
+SRC_URI="https://github.com/Wohlstand/libADLMIDI/archive/refs/tags/v${PV}.tar.gz
+	-> ${P}.tar.gz"
 S="${WORKDIR}/libADLMIDI-${PV}"
 
 LICENSE="GPL-3+ LGPL-2.1+ LGPL-3+ MIT"
