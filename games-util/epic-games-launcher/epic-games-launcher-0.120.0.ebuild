@@ -17,6 +17,7 @@ LICENSE="all-rights-reserved"
 SLOT="0"
 KEYWORDS="~amd64"
 
+# Epic's ELF links to gdk_wayland_display_get_wl_display.
 RDEPEND="
 	dev-libs/glib:2
 	dev-libs/libayatana-appindicator
@@ -27,7 +28,6 @@ RDEPEND="
 	elibc_glibc? ( sys-libs/glibc )
 	x11-libs/cairo
 	x11-libs/gdk-pixbuf
-	# Epic's ELF links to gdk_wayland_display_get_wl_display.
 	x11-libs/gtk+:3[wayland]
 	x11-libs/libX11
 	x11-misc/xdg-utils
