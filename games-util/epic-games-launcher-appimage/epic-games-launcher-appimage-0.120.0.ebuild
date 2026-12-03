@@ -17,10 +17,15 @@ SLOT="0"
 KEYWORDS="~amd64"
 
 RDEPEND="
+	dev-libs/fribidi
+	dev-libs/wayland
 	media-libs/freetype
+	media-libs/libglvnd
+	media-libs/mesa[gbm]
 	sys-fs/fuse:0
 	elibc_glibc? ( sys-libs/glibc )
 	x11-libs/libX11
+	x11-libs/libdrm
 	x11-misc/xdg-utils
 "
 
