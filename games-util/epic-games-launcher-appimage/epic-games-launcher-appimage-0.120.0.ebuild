@@ -12,6 +12,8 @@ MY_DISTFILE="${P}-${MY_BUILD}-x86_64.AppImage"
 MY_APPIMAGE="EpicGamesLauncher.AppImage"
 SRC_URI="https://content-download-egs.distro.on.epicgames.com/Builds/EGLv2/${PV}%2B${MY_BUILD}/Linux/EpicGamesLauncher-x86_64.AppImage -> ${MY_DISTFILE}"
 
+S="${WORKDIR}"
+
 LICENSE="all-rights-reserved"
 SLOT="0"
 KEYWORDS="~amd64"
@@ -21,7 +23,7 @@ RDEPEND="
 	dev-libs/wayland
 	media-libs/freetype
 	media-libs/libglvnd
-	media-libs/mesa[gbm]
+	media-libs/mesa[opengl]
 	sys-fs/fuse:0
 	elibc_glibc? ( sys-libs/glibc )
 	x11-libs/libX11
@@ -29,7 +31,6 @@ RDEPEND="
 	x11-misc/xdg-utils
 "
 
-S="${WORKDIR}"
 RESTRICT="bindist mirror strip"
 QA_PREBUILT="opt/epic-games-launcher/EpicGamesLauncher.AppImage"
 
