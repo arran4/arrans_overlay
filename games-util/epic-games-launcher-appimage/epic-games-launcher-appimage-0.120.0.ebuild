@@ -17,6 +17,7 @@ SLOT="0"
 KEYWORDS="~amd64"
 
 RDEPEND="
+	media-libs/freetype
 	sys-fs/fuse:0
 	elibc_glibc? ( sys-libs/glibc )
 	x11-libs/libX11
