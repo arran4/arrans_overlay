@@ -88,6 +88,32 @@ with tempfile.TemporaryDirectory(prefix="epic-appimage-smoke-") as home:
         ))
     )
     if fatal:
+        # Print a fuller dependency diagnosis when the loader reports only
+        # the first missing SONAME. The AppImage may carry some of these
+        # libraries itself; ldd is diagnostic, not a substitute for the run.
+        if "error while loading shared libraries" in log:
+            with tempfile.TemporaryDirectory(prefix="epic-appimage-ldd-") as tmp:
+                try:
+                    extracted = subprocess.run(
+                        [str(appimage), "--appimage-extract"],
+                        cwd=tmp, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.PIPE, timeout=60, check=True,
+                    )
+                    matches = list((Path(tmp) / "squashfs-root").rglob("EpicGamesLauncher"))
+                    for candidate in matches[:5]:
+                        if not candidate.is_file():
+                            continue
+                        with candidate.open("rb") as binary_file:
+                            if binary_file.read(4) != b"\x7fELF":
+                                continue
+                        result = subprocess.run(
+                            ["ldd", str(candidate)], stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, timeout=10,
+                        )
+                        print(f"Extracted binary dependency scan: {candidate.relative_to(tmp)}")
+                        print(result.stdout[-12000:])
+                except (OSError, subprocess.SubprocessError) as exc:
+                    print(f"Dependency scan unavailable: {exc}")
         sys.exit("FAIL: AppImage runtime or embedded launcher failed")
     if status != 0 and not re.search(
         r"cannot open display|cannot connect to display|"
