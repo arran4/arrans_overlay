@@ -19,6 +19,7 @@ KEYWORDS="~amd64"
 RDEPEND="
 	sys-fs/fuse:0
 	elibc_glibc? ( sys-libs/glibc )
+	x11-libs/libX11
 	x11-misc/xdg-utils
 "
 
