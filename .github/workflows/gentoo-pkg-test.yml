@@ -460,12 +460,6 @@ jobs:
             exit 1
           fi
 
-          # Only the Epic AppImage target needs this runtime smoke test.
-          # FUSE is not available inside the CI container; exercise the
-          # installed wrapper and vendor payload with extract-and-run.
-          if [[ "$CP" == "games-util/epic-games-launcher-appimage" ]]; then
-            python3 /var/db/repos/arrans-overlay/.github/scripts/epic_appimage_smoke.py
-          fi
           INNEREOF
           sed -i 's/exit/exit/g' test_packages.sh
 
@@ -473,6 +467,13 @@ jobs:
           docker cp test_packages.sh gentoo:/tmp/test_packages.sh
           docker exec gentoo /tmp/test_packages.sh \
             "$PACKAGE" "$SOURCE_TARGET"
+
+      - name: Smoke test installed Epic AppImage
+        if: ${{ startsWith(matrix.package, '=games-util/epic-games-launcher-appimage-') }}
+        run: |
+          # The CI container has no FUSE device; the smoke script uses the
+          # AppImage runtime's extract-and-run mode for actual ELF execution.
+          docker exec gentoo python3 /var/db/repos/arrans-overlay/.github/scripts/epic_appimage_smoke.py
 
       - name: Collect Gentoo build logs
         if: always()
