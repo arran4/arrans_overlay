@@ -27,7 +27,8 @@ RDEPEND="
 	elibc_glibc? ( sys-libs/glibc )
 	x11-libs/cairo
 	x11-libs/gdk-pixbuf
-	x11-libs/gtk+:3
+	# Epic's ELF links to gdk_wayland_display_get_wl_display.
+	x11-libs/gtk+:3[wayland]
 	x11-libs/libX11
 	x11-misc/xdg-utils
 "
