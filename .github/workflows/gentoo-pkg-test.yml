@@ -459,6 +459,13 @@ jobs:
             echo "The following packages failed to build, install, or pass pkgcheck: $FAILED_PACKAGES"
             exit 1
           fi
+
+          # Only the Epic AppImage target needs this runtime smoke test.
+          # FUSE is not available inside the CI container; exercise the
+          # installed wrapper and vendor payload with extract-and-run.
+          if [[ "$CP" == "games-util/epic-games-launcher-appimage" ]]; then
+            python3 /var/db/repos/arrans-overlay/.github/scripts/epic_appimage_smoke.py
+          fi
           INNEREOF
           sed -i 's/exit/exit/g' test_packages.sh
 
