@@ -308,6 +308,11 @@ jobs:
               # matching Wayland upgrade for the KLookup CI job only.
               if cp == "dev-libs/wayland" and "app-misc/klookup-" in os.environ.get("PKG", ""):
                   continue
+              # The AppImage's native payload links to libwayland-client.
+              # The CI stage3 may need an upgrade from the older Wayland
+              # library and scanner instead of masking both.
+              if cp == "dev-libs/wayland" and "games-util/epic-games-launcher-appimage-" in os.environ.get("PKG", ""):
+                  continue
               matches = vardb.match(cp)
               if not matches or vercmp(catpkgsplit(matches[-1])[2], boundary) < 0:
                   if cp == "dev-lang/perl":
