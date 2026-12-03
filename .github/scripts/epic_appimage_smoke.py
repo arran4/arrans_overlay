@@ -20,14 +20,16 @@ if not launcher.is_file() or not os.access(launcher, os.X_OK):
     sys.exit(f"FAIL: installed launcher missing or not executable: {launcher}")
 if not appimage.is_file() or not os.access(appimage, os.X_OK):
     sys.exit(f"FAIL: installed AppImage missing or not executable: {appimage}")
-if appimage.read_bytes()[:4] != b"\\x7fELF":
+with appimage.open("rb") as packaged_file:
+    magic = packaged_file.read(4)
+if magic != b"\x7fELF":
     sys.exit("FAIL: installed AppImage does not start with ELF magic")
 wrapper = launcher.read_text()
 if str(appimage) not in wrapper or "exec " not in wrapper:
     sys.exit("FAIL: wrapper does not exec installed AppImage")
 desktop_files = list(Path("/usr/share/applications").glob("*.desktop"))
 if not any(
-    re.search(r"^Exec=EpicGamesLauncher-appimage(?:\\s|$)", p.read_text(errors="replace"), re.M)
+    re.search(r"^Exec=EpicGamesLauncher-appimage(?:\s|$)", p.read_text(errors="replace"), re.M)
     for p in desktop_files
 ):
     sys.exit("FAIL: desktop entry does not invoke installed AppImage wrapper")
@@ -73,14 +75,14 @@ with tempfile.TemporaryDirectory(prefix="epic-appimage-smoke-") as home:
 
     log = output.decode("utf-8", errors="replace")
     print(f"AppImage launch exit status: {status}", flush=True)
-    print("AppImage output tail:\\n" + log[-4000:], flush=True)
+    print("AppImage output tail:\n" + log[-4000:], flush=True)
     fatal = (
         status in (126, 127, 124, -signal.SIGSEGV)
         or bool(re.search(
             r"error while loading shared libraries|symbol lookup error|"
             r"cannot open shared object file|undefined symbol|"
             r"GLIBC_[0-9.]+.*not found|"
-            r"dlopen\\(\\).*failed|FUSE.*error|libfuse.*not found|"
+            r"dlopen\(\).*failed|FUSE.*error|libfuse.*not found|"
             r"cannot execute|No such file or directory",
             log, re.I,
         ))
@@ -89,7 +91,7 @@ with tempfile.TemporaryDirectory(prefix="epic-appimage-smoke-") as home:
         sys.exit("FAIL: AppImage runtime or embedded launcher failed")
     if status != 0 and not re.search(
         r"cannot open display|cannot connect to display|"
-        r"no display|display.*not set|qt\\.qpa.*display|"
+        r"no display|display.*not set|qt\.qpa.*display|"
         r"failed to open.*display|unable to open.*display",
         log, re.I,
     ):
