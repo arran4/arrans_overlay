@@ -321,7 +321,9 @@ jobs:
               # Scanner 1.26 blocks the older stage3 Wayland library; allow a
               # matching Wayland upgrade for KLookup and Epic Launcher (whose
           # GTK3 runtime requires the Wayland GDK symbols).
-              if cp == "dev-libs/wayland" and any(s in os.environ.get("PKG", "") for s in ("app-misc/klookup-", "games-util/epic-games-launcher-")):
+              if cp == "dev-libs/wayland" and "app-misc/klookup-" in os.environ.get("PKG", ""):
+                  continue
+              if cp == "dev-libs/wayland" and "games-util/epic-games-launcher-" in os.environ.get("PKG", ""):
                   continue
               matches = vardb.match(cp)
               if not matches or vercmp(catpkgsplit(matches[-1])[2], boundary) < 0:
