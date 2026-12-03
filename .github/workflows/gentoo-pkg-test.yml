@@ -319,8 +319,9 @@ jobs:
               if cp == "dev-lang/perl" and "caelestia-shell" in os.environ.get("PKG", ""):
                   continue
               # Scanner 1.26 blocks the older stage3 Wayland library; allow a
-              # matching Wayland upgrade for the KLookup CI job only.
-              if cp == "dev-libs/wayland" and "app-misc/klookup-" in os.environ.get("PKG", ""):
+              # matching Wayland upgrade for KLookup and Epic Launcher (whose
+          # GTK3 runtime requires the Wayland GDK symbols).
+              if cp == "dev-libs/wayland" and any(s in os.environ.get("PKG", "") for s in ("app-misc/klookup-", "games-util/epic-games-launcher-")):
                   continue
               matches = vardb.match(cp)
               if not matches or vercmp(catpkgsplit(matches[-1])[2], boundary) < 0:
