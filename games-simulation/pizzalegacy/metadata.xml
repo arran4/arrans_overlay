@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>gentoo@arran4.com</email>
+		<name>Arran Ubels</name>
+	</maintainer>
+	<longdescription>Reimplementation of the 1994 Pizza Tycoon game engine. Requires the original English DOS game assets, which are not included.</longdescription>
+	<use>
+		<flag name="music">Enable original CMF music playback using <pkg>media-libs/libadlmidi</pkg></flag>
+		<flag name="test">Build and run the Catch2 unit tests</flag>
+	</use>
+	<upstream>
+		<remote-id type="codeberg">cowomaly/pizzalegacy</remote-id>
+		<bugs-to>https://codeberg.org/cowomaly/pizzalegacy/issues</bugs-to>
+	</upstream>
+</pkgmetadata>
