@@ -1,13 +1,14 @@
 # Copyright 1999-2022 Gentoo Authors
-# Copyright 2026 Arran Ubels
 # Distributed under the terms of the GNU General Public License v2
-# Adapted from powerman/powerman-overlay's app-crypt/keybase-bin.
+
+# Adapted in 2026 from powerman/powerman-overlay's app-crypt/keybase-bin.
+# Copyright 2026 Arran Ubels
 
 EAPI=8
 
-inherit systemd unpacker xdg
+inherit systemd tmpfiles unpacker xdg
 
-DESCRIPTION="Keybase desktop client, CLI and encrypted filesystem (binary package)"
+DESCRIPTION="Keybase desktop client, CLI and encrypted filesystem (binary)"
 HOMEPAGE="https://keybase.io/"
 MY_COMMIT="f60f2ff97e"
 MY_PV="${PV/_p/-}.${MY_COMMIT}"
@@ -73,27 +74,41 @@ src_install() {
 
 	# Install only the desktop integration and browser native messaging
 	# manifests, not the Debian repository/keyring or cron scripts.
-	local path
-	for path in usr/share/applications usr/share/icons usr/share/mime/packages \
-		etc/opt/chrome/native-messaging-hosts etc/chromium/native-messaging-hosts \
-		usr/lib/mozilla/native-messaging-hosts usr/lib64/mozilla/native-messaging-hosts; do
-		[[ -d ${path} ]] || continue
-		insinto "/${path%/*}"
-		doins -r "${path}"
-	done
+	insinto /usr/share
+	doins -r usr/share/applications usr/share/icons
+	insinto /usr/share/mime
+	doins -r usr/share/mime/packages
+
+	if [[ -d etc/opt/chrome/native-messaging-hosts ]]; then
+		insinto /etc/opt/chrome
+		doins -r etc/opt/chrome/native-messaging-hosts
+	fi
+	if [[ -d etc/chromium/native-messaging-hosts ]]; then
+		insinto /etc/chromium
+		doins -r etc/chromium/native-messaging-hosts
+	fi
+	if [[ -d usr/lib/mozilla/native-messaging-hosts ]]; then
+		insinto /usr/lib/mozilla
+		doins -r usr/lib/mozilla/native-messaging-hosts
+	fi
+	if [[ -d usr/lib64/mozilla/native-messaging-hosts ]]; then
+		insinto /usr/lib64/mozilla
+		doins -r usr/lib64/mozilla/native-messaging-hosts
+	fi
 	systemd_douserunit usr/lib/systemd/user/*
 	dodoc usr/share/doc/keybase/*
 
 	# Match upstream's sandbox and multi-user KBFS redirector modes.
 	fowners root:root /opt/keybase/chrome-sandbox /usr/bin/keybase-redirector
 	fperms 4755 /opt/keybase/chrome-sandbox /usr/bin/keybase-redirector
-	keepdir /keybase
+	dotmpfiles "${FILESDIR}/keybase.conf"
 }
 
 pkg_postinst() {
 	xdg_pkg_postinst
+	tmpfiles_process keybase.conf
 	elog "Start or restart Keybase as your desktop user: run_keybase"
 	elog "To start without the encrypted filesystem: run_keybase -f"
-	elog "The bundled Chromium sandbox and KBFS redirector are setuid root, as upstream."
-	elog "Portage manages updates; Debian package-maintainer scripts are not installed."
+	elog "Chromium sandbox and KBFS redirector are setuid root, as upstream."
+	elog "Portage manages updates; Debian maintainer scripts are not installed."
 }
