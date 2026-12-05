@@ -33,7 +33,7 @@ RDEPEND="
 	net-print/cups
 	sys-apps/dbus
 	sys-apps/lsb-release
-	sys-apps/psmisc
+	sys-process/psmisc
 	sys-fs/fuse:0
 	sys-process/procps
 	x11-libs/cairo
