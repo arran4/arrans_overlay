@@ -23,7 +23,7 @@ RDEPEND="
 	!app-crypt/kbfs
 	app-crypt/gnupg
 	app-crypt/libsecret
-	dev-libs/atk
+	app-accessibility/at-spi2-core
 	dev-libs/glib
 	dev-libs/libayatana-appindicator
 	dev-libs/nspr
