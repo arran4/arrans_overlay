@@ -327,13 +327,15 @@ class ReviewedExclusionTest(unittest.TestCase):
         self.assertIn("*.patch.b64) continue ;;", modified)
         self.assertIn("unpack \"${archive}\"", modified)
         self.assertIn("base64 -d", modified)
-        self.assertIn('eapply "${T}/shaderc.patch"', modified)
-        self.assertIn('eapply "${T}/swiftshader.patch"', modified)
-        self.assertIn('eapply "${T}/vk-glslang.patch"', modified)
+        self.assertIn('git apply "${T}/shaderc.patch" || die', modified)
+        self.assertIn('git apply "${T}/swiftshader.patch" || die', modified)
+        self.assertIn('git apply "${T}/vk-glslang.patch" || die', modified)
         self.assertIn(
             "flutter-dep-shaderc-${SHADERC_PATCH_REV:0:8}.patch.b64", modified
         )
-        self.assertLess(modified.index("eapply"), modified.index("\tdefault\n"))
+        self.assertLess(
+            modified.index("git apply"), modified.index("\tdefault\n")
+        )
         self.assertEqual(
             generator.install_gitiles_shaderc_unpack(modified, block),
             modified,

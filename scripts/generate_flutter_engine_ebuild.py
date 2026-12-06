@@ -1402,7 +1402,7 @@ def install_gitiles_shaderc_unpack(ebuild: str, generated: str) -> str:
             f'\tbase64 -d "${{DISTDIR}}/${{p}}" > "${{T}}/{label}.patch"'
             " || die",
             f"\tpushd {target_dir} >/dev/null || die",
-            f'\teapply "${{T}}/{label}.patch"',
+            f'\tgit apply "${{T}}/{label}.patch" || die',
             "\tpopd >/dev/null || die",
         ])
     patch_lines.extend(["", "\tdefault\n"])
