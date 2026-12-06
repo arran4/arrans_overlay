@@ -131,8 +131,8 @@ jobs:
                 if [ -n "$bdepend" ]; then
                   echo "$bdepend"
                 fi
-                echo 'DEPEND=">=acct-user/ollama-0-r4 acct-group/ollama"'
-                echo 'RDEPEND=">=acct-user/ollama-0-r4 acct-group/ollama"'
+                echo 'DEPEND=">=acct-user/ollama-0-r5 acct-group/ollama"'
+                echo 'RDEPEND=">=acct-user/ollama-0-r5 acct-group/ollama"'
                 echo ''
                 echo "inherit systemd"
                 echo ''
