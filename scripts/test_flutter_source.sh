@@ -110,6 +110,10 @@ fi
 flutter_source_pf=$(basename "${flutter_ebuild_path}" .ebuild)
 flutter_source_pvr=${flutter_source_pf#flutter-}
 flutter_version=${flutter_source_pvr%-r[0-9]*}
+expected_dart_version=$(sed -n 's/^FLUTTER_DART_SDK_VERSION="\([^"]*\)"/\1/p' "${flutter_ebuild_path}" | head -n1)
+if [[ -z ${DART_VIRTUAL_ATOM:-} && -n ${expected_dart_version} ]]; then
+	dart_virtual_atom="=virtual/dart-${expected_dart_version}*"
+fi
 
 flutter_virtual_pf=${flutter_virtual_atom#=virtual/}
 flutter_virtual_prefix=${flutter_virtual_pf%\*}
@@ -346,6 +350,7 @@ docker exec \
 	--env CI=true \
 	--env EXPECTED_FLUTTER_VERSION="${flutter_version}" \
 	--env EXPECTED_ENGINE_REV="${expected_engine_rev}" \
+	--env EXPECTED_DART_VERSION="${expected_dart_version}" \
 	--workdir /home/fluttertest \
 	"${gentoo_container}" \
 	bash -euxo pipefail <<'SMOKE'
@@ -355,6 +360,10 @@ echo "${version_out}"
 echo "${version_out}" | grep -Fq "Flutter ${EXPECTED_FLUTTER_VERSION}"
 echo "${version_out}" | grep -Fq "Engine • hash ${EXPECTED_ENGINE_REV}"
 echo "${version_out}" | grep -q "Dart "
+if [[ -n ${EXPECTED_DART_VERSION} ]]; then
+	echo "${version_out}" | grep -Fq "Dart ${EXPECTED_DART_VERSION}"
+	/opt/bin/dart --version 2>&1 | grep -Fq "Dart SDK version: ${EXPECTED_DART_VERSION} "
+fi
 
 # 2. flutter doctor checks
 flutter doctor --suppress-analytics

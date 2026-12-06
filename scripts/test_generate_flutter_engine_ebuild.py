@@ -81,7 +81,11 @@ class ReviewedExclusionTest(unittest.TestCase):
         )
         self.assertEqual(original, generator.REVIEWED_EXCLUSIONS)
         self.assertEqual(original, baseline)
-        self.assertEqual(set(original), set(changed))
+        self.assertEqual(
+            set(original) - {"engine/src/flutter/third_party/icu"},
+            set(changed),
+        )
+        self.assertNotIn("engine/src/flutter/third_party/icu", changed)
         for destination, (identity, reason) in changed.items():
             with self.subTest(destination=destination):
                 self.assertEqual(reason, original[destination][1])
@@ -173,9 +177,50 @@ class ReviewedExclusionTest(unittest.TestCase):
         )
         with mock.patch.object(generator, "FLUTTER_VERSION", "3.47.8"):
             source = generator.git_source(destination, upstream)
+            abseil = generator.git_source(
+                "engine/src/third_party/abseil-cpp",
+                "https://chromium.googlesource.com/chromium/src/third_party/"
+                "abseil-cpp@" + "b" * 40,
+            )
         self.assertEqual(source.archive_kind, "github")
         self.assertEqual(source.repository, "https://github.com/google/shaderc")
         self.assertEqual(source.identifier, "SHADERC")
+        self.assertEqual(abseil.repository, "https://github.com/abseil/abseil-cpp")
+        self.assertEqual(abseil.filename, f"flutter-dep-abseil-cpp-{'b' * 8}.tar.gz")
+
+    def test_flutter_350_chromium_mirror_sources_avoid_distfile_collisions(self):
+        from unittest import mock
+
+        with mock.patch.object(generator, "FLUTTER_VERSION", "3.50.2"):
+            icu = generator.git_source(
+                "engine/src/flutter/third_party/icu",
+                "https://chromium.googlesource.com/chromium/deps/icu.git"
+                "@5aa526207171ecadf31597f0980a7b7ad8872f33",
+            )
+            abseil = generator.git_source(
+                "engine/src/third_party/abseil-cpp",
+                "https://chromium.googlesource.com/chromium/src/third_party/"
+                "abseil-cpp@ff6e8ce3e932c16cebd1611c8fc42c45080a0e55",
+            )
+        self.assertEqual(
+            icu.repository,
+            "https://github.com/chromium-full-mirror/chromium_deps_icu",
+        )
+        self.assertEqual(icu.filename, "dart-dep-chromium-icu-5aa52620.tar.gz")
+        self.assertEqual(
+            icu.unpacked_source(), "chromium_deps_icu-${ICU_REV}"
+        )
+        self.assertEqual(
+            abseil.repository,
+            "https://github.com/chromium-full-mirror/"
+            "chromium_src_third_party_abseil-cpp",
+        )
+        self.assertEqual(
+            abseil.filename, "flutter-dep-chromium-abseil-cpp-ff6e8ce3.tar.gz"
+        )
+        self.assertEqual(
+            generator.unpack_source_variable(abseil), "ABSEIL_CPP_SRC"
+        )
 
     def test_flutter_350_fork_identity_changes_fail_closed(self):
         from unittest import mock

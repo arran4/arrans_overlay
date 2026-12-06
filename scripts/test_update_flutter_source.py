@@ -145,7 +145,7 @@ class FlutterUpdaterTest(unittest.TestCase):
         self.assertTrue(any(c.args[0][:3] == ["git", "push", "origin"] for c in run.call_args_list))
 
     def make_repo(self, root):
-        for directory, filename in (("dev-libs/flutter-engine", "flutter-engine-3.13.3.ebuild"), ("dev-lang/flutter", "flutter-3.13.3.ebuild"), ("virtual/flutter", "flutter-3.13.3.ebuild"), ("dev-lang/dart", "dart-3.13.3.ebuild")):
+        for directory, filename in (("dev-libs/flutter-engine", "flutter-engine-3.13.3.ebuild"), ("dev-lang/flutter", "flutter-3.13.3.ebuild"), ("virtual/flutter", "flutter-3.13.3.ebuild"), ("dev-lang/dart", "dart-3.13.7.ebuild")):
             path = root / directory; path.mkdir(parents=True, exist_ok=True)
             (path / filename).write_text('EAPI=8\nKEYWORDS="~amd64"\nSRC_URI="https://example.invalid/a.tar.xz"\n')
         subprocess.run(["git", "init", "-q"], cwd=root, check=True); subprocess.run(["git", "add", "."], cwd=root, check=True)
@@ -173,6 +173,38 @@ class FlutterUpdaterTest(unittest.TestCase):
             self.assertGreaterEqual(len(generated), 4); self.assertEqual(subprocess.check_output(["git", "status", "--porcelain=v1"], cwd=root), status)
             self.assertEqual((staged).read_text(), "staged\n"); self.assertEqual(unstaged.read_text(), "after\n"); self.assertEqual(untracked.read_text(), "untracked\n")
         self.assertFalse(any(p.exists() for p in checkout_targets))
+
+    def test_rejects_older_dart_provider_below_pinned_dart_sdk_version(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "dev-lang" / "dart").mkdir(parents=True)
+            (root / "dev-lang" / "dart" / "dart-3.13.7.ebuild").write_text('EAPI=8\n')
+            spec = self.release_spec("3.50.2")
+            spec = updater.FlutterReleaseSpec(
+                version="3.50.2",
+                framework_revision="a" * 40,
+                engine_revision="b" * 40,
+                dart_revision="c" * 40,
+                dart_sdk_version="3.14.2",
+                material_fonts_revision="d" * 40,
+                gradle_wrapper_revision="e" * 40,
+                release_date="2026-12-05T00:07:12.852735Z",
+                host_dart_constraint="^3.13.0-0",
+            )
+            release = {"version": "3.50.2", "hash": "a" * 40, "channel": "stable"}
+            with (
+                patch.object(updater, "REPO_ROOT", root),
+                patch.object(updater, "get_flutter_release", return_value=release),
+                patch.object(updater, "build_release_spec", return_value=spec),
+                patch.object(updater, "check_branch_exists", return_value=False),
+                patch.object(updater, "check_pr_exists", return_value=False),
+                patch.object(updater, "check_superseding_release", return_value=False),
+                patch.object(updater, "dispatch_dart_prerequisite", return_value="dispatched 3.14.2") as disp,
+                patch.object(sys, "argv", ["updater", "--dry-run"]),
+            ):
+                with self.assertRaises(SystemExit):
+                    updater.main()
+            disp.assert_called_once_with("3.14.2")
 
 
 if __name__ == "__main__":

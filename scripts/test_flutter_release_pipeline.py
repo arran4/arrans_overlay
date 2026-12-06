@@ -111,6 +111,8 @@ class FlutterReleasePipelineTest(unittest.TestCase):
             self.assertIn('FLUTTER_DART_SDK_VERSION="3.13.7"', flutter_text)
             self.assertIn('FLUTTER_RELEASE_DATE="2026-10-23T19:02:25.384067Z"', flutter_text)
             self.assertIn('~dev-libs/flutter-engine-3.47.8', flutter_text)
+            self.assertEqual(flutter_text.count('\t>=virtual/dart-3.13.7\n'), 2)
+            self.assertNotIn('\tvirtual/dart\n', flutter_text)
             self.assertIn('"dartSdkVersion": "${FLUTTER_DART_SDK_VERSION}"', flutter_text)
             self.assertIn('"frameworkCommitDate": "${FLUTTER_FRAMEWORK_COMMIT_DATE}"', flutter_text)
             self.assertIn('"engineCommitDate": "${FLUTTER_ENGINE_COMMIT_DATE}"', flutter_text)
@@ -124,11 +126,32 @@ class FlutterReleasePipelineTest(unittest.TestCase):
                           engine_ebuild.read_text())
             self.assertIn(f'SDK_REV="{spec.dart_revision}"',
                           engine_ebuild.read_text())
+            self.assertIn('\t>=virtual/dart-3.13.7\n', engine_ebuild.read_text())
+            self.assertNotIn('\tvirtual/dart\n', engine_ebuild.read_text())
 
             pin_check.validate_generated_ebuilds(
                 flutter_ebuild, spec.version, spec.framework_revision,
                 spec.engine_revision, spec.dart_revision, spec.dart_sdk_version,
             )
+
+    def test_selected_generator_release_restores_all_globals(self):
+        orig = (
+            engine_generator.FLUTTER_VERSION,
+            engine_generator.FLUTTER_ENGINE_REV,
+            engine_generator.DART_REVISION,
+        )
+        with pin_check.selected_generator_release("3.50.2", "e" * 40, "d" * 40):
+            self.assertEqual(engine_generator.FLUTTER_VERSION, "3.50.2")
+            self.assertEqual(engine_generator.FLUTTER_ENGINE_REV, "e" * 40)
+            self.assertEqual(engine_generator.DART_REVISION, "d" * 40)
+        self.assertEqual(
+            (
+                engine_generator.FLUTTER_VERSION,
+                engine_generator.FLUTTER_ENGINE_REV,
+                engine_generator.DART_REVISION,
+            ),
+            orig,
+        )
 
     def test_check_rejects_stale_identity_outside_generated_blocks(self):
         spec = release_3_47_8()

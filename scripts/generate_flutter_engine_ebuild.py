@@ -506,6 +506,8 @@ SHORT_NAMES = {
     "brotli": "BROTLI",
     "chromium-icu": "ICU",
     "chromium-src-third_party-zlib": "ZLIB",
+    "chromium_deps_icu": "ICU",
+    "chromium_src_third_party_abseil-cpp": "ABSEIL_CPP",
     "core": "DART_CORE",
     "dart": "DART_SDK",
     "dart_style": "DART_STYLE",
@@ -547,9 +549,13 @@ SHORT_NAMES = {
     "wuffs-mirror-release-c": "WUFFS",
 }
 
+CHROMIUM_MIRROR = "https://github.com/chromium-full-mirror"
+
 # Named repository variables for upstream repository URLs to ensure SRC_URI
 # entries remain readable and within Gentoo's 80-column limit.
 REPOSITORY_VARIABLES = {
+    f"{CHROMIUM_MIRROR}/chromium_deps_icu": "ICU_GIT",
+    f"{CHROMIUM_MIRROR}/chromium_src_third_party_abseil-cpp": "ABSEIL_GIT",
     "https://flutter.googlesource.com/third_party/shaderc": "SHADERC_GIT",
     "https://flutter.googlesource.com/third_party/swiftshader": (
         "SWIFTSHADER_GIT"
@@ -802,8 +808,6 @@ REVIEWED_FLUTTER_350_REVISIONS = {
         "db7276fd53cda30c7f0fcd6b11e2e8f43b4b5e82",
     "engine/src/flutter/third_party/google_fonts_for_unit_tests": 
         "eafae0f49fbf9af7858049ad666b7223bdd7588162d8a687ec7870eb5952055d",
-    "engine/src/flutter/third_party/icu": 
-        "5aa526207171ecadf31597f0980a7b7ad8872f33",
     "engine/src/flutter/third_party/java/openjdk": "version:25.0.2",
     "engine/src/flutter/third_party/vulkan-deps": (
         "0582f446e54aa4ea389c89cd027067ee0f5459aa"
@@ -822,6 +826,8 @@ def reviewed_exclusions_for_flutter_version(
     if minor != "3.50":
         raise ValueError(f"unreviewed Clang seed for Flutter {version}")
     updated = reviews.copy()
+    # Flutter 3.50 materializes upstream ICU directly from chromium_deps_icu.
+    updated.pop("engine/src/flutter/third_party/icu", None)
     for destination, selected_revision in (
         REVIEWED_FLUTTER_350_REVISIONS.items()
     ):
@@ -974,13 +980,20 @@ def git_source(
     if name is None:
         name = re.sub(r"[^A-Za-z0-9]+", "_", repository_name).strip("_").upper()
     # Share distfile names with dev-lang/dart for identical dependencies
-    if name.startswith("DART_") or name in (
+    if repository == f"{CHROMIUM_MIRROR}/chromium_deps_icu":
+        filename = f"dart-dep-chromium-icu-{revision[:8]}.tar.gz"
+    elif (
+        repository == f"{CHROMIUM_MIRROR}/chromium_src_third_party_abseil-cpp"
+    ):
+        filename = f"flutter-dep-chromium-abseil-cpp-{revision[:8]}.tar.gz"
+    elif name.startswith("DART_") or name in (
         "BORINGSSL", "DEVTOOLS_SHARED", "ICU", "ZLIB"
     ):
         dist_prefix = "dart-dep-" + name.lower().replace("_", "-")
+        filename = f"{dist_prefix}-{revision[:8]}.tar.gz"
     else:
         dist_prefix = "flutter-dep-" + name.lower().replace("_", "-")
-    filename = f"{dist_prefix}-{revision[:8]}.tar.gz"
+        filename = f"{dist_prefix}-{revision[:8]}.tar.gz"
     return GitSource(name, repository, revision, filename, relative)
 
 
@@ -1006,13 +1019,15 @@ def stable_github_repository(repository: str) -> str:
             "https://github.com/google/angle"
         ),
         "https://chromium.googlesource.com/chromium/deps/icu": (
-            "https://github.com/librepo/chromium-icu"
+            f"{CHROMIUM_MIRROR}/chromium_deps_icu"
         ),
         (
             "https://chromium.googlesource.com/chromium/src/third_party/"
             "abseil-cpp"
         ): (
-            "https://github.com/abseil/abseil-cpp"
+            f"{CHROMIUM_MIRROR}/chromium_src_third_party_abseil-cpp"
+            if reviewed_flutter_350_release(FLUTTER_VERSION)
+            else "https://github.com/abseil/abseil-cpp"
         ),
         "https://chromium.googlesource.com/chromium/src/third_party/zlib": (
             "https://github.com/gsource-mirror/chromium-src-third_party-zlib"
@@ -1071,6 +1086,14 @@ def format_tree_destination(destination: str) -> str:
         if destination.startswith(prefix):
             return f"${{{var}}}/{destination[len(prefix):]}"
     return destination
+
+
+def unpack_source_variable(source: GitSource) -> str | None:
+    if source.identifier == "ABSEIL_CPP":
+        if source.repository_name == "chromium_src_third_party_abseil-cpp":
+            return "ABSEIL_CPP_SRC"
+        return None
+    return UNPACK_SOURCE_VARIABLES.get(source.identifier)
 
 
 def render(deps_path: Path) -> str:
@@ -1175,12 +1198,20 @@ def render(deps_path: Path) -> str:
 
     repo_var_lines = []
     used_repo_vars: set[str] = set()
+    uses_chromium_mirror = False
     for identifier, source in sorted(identifiers.items()):
         if source.repository in REPOSITORY_VARIABLES:
             var_name = REPOSITORY_VARIABLES[source.repository]
             if var_name not in used_repo_vars:
                 used_repo_vars.add(var_name)
-                repo_var_lines.append(f'{var_name}="{source.repository}"')
+                if source.repository.startswith(CHROMIUM_MIRROR + "/"):
+                    uses_chromium_mirror = True
+                    suffix = source.repository.removeprefix(CHROMIUM_MIRROR)
+                    repo_var_lines.append(
+                        f'{var_name}="${{CHROMIUM_MIRROR}}{suffix}"'
+                    )
+                else:
+                    repo_var_lines.append(f'{var_name}="{source.repository}"')
 
     path_var_lines = [
         'DART_PKG_DIR="flutter/third_party/dart/third_party/pkg"',
@@ -1190,12 +1221,14 @@ def render(deps_path: Path) -> str:
 
     unpack_var_lines = []
     for identifier, source in sorted(identifiers.items()):
-        if identifier in UNPACK_SOURCE_VARIABLES:
-            var_name = UNPACK_SOURCE_VARIABLES[identifier]
+        var_name = unpack_source_variable(source)
+        if var_name is not None:
             unpack_var_lines.append(f'{var_name}="{source.unpacked_source()}"')
 
     if repo_var_lines:
         lines.append("")
+        if uses_chromium_mirror:
+            lines.append(f'CHROMIUM_MIRROR="{CHROMIUM_MIRROR}"')
         lines.extend(sorted(repo_var_lines))
 
     lines.append("")
@@ -1211,9 +1244,10 @@ def render(deps_path: Path) -> str:
 
     lines.extend(["", "FLUTTER_ENGINE_DEPENDENCY_TREES=("])
     for source in sorted(identifiers.values(), key=tree_sort_key):
+        var_name = unpack_source_variable(source)
         unpack_src = (
-            f"${{{UNPACK_SOURCE_VARIABLES[source.identifier]}}}"
-            if source.identifier in UNPACK_SOURCE_VARIABLES
+            f"${{{var_name}}}"
+            if var_name is not None
             else source.unpacked_source()
         )
         dest_src = format_tree_destination(source.destination)
@@ -1275,6 +1309,17 @@ def apply_release_identity(text: str, release: FlutterReleaseSpec) -> str:
         raise ValueError(
             "expected one Flutter Engine revision outside generated DEPS, "
             f"found {count}"
+        )
+    replacement, dart_count = re.subn(
+        r'^\t(?:>=)?virtual/dart(?:-[^\s]+)?$',
+        f'\t>=virtual/dart-{release.dart_sdk_version}',
+        replacement,
+        flags=re.MULTILINE,
+    )
+    if dart_count != 1:
+        raise ValueError(
+            "expected one virtual/dart BDEPEND atom in Flutter Engine ebuild, "
+            f"found {dart_count}"
         )
     return replacement
 

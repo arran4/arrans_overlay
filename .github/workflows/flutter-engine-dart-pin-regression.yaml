@@ -38,8 +38,11 @@ on:
       - '.github/workflows/dev-lang-flutter-source-update.yaml'
       - 'scripts/generate_flutter_engine_ebuild.py'
       - 'scripts/check_flutter_engine_dart_pins.py'
+      - 'scripts/verify_manifest.py'
       - 'scripts/test_generate_flutter_engine_ebuild.py'
       - 'scripts/test_flutter_release_pipeline.py'
+      - 'scripts/test_flutter_engine_source.sh'
+      - 'scripts/test_flutter_source.sh'
       - 'scripts/update_flutter_source.py'
       - '.github/workflows/flutter-engine-dart-pin-regression.yaml'
 
@@ -159,15 +162,55 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Render complete selected Engine DEPS, fail on unreviewed changes
+      - name: Render complete selected Engine DEPS and verify Gitiles archives
         env:
           FLUTTER_VERSION: ${{ needs.select-release.outputs.version }}
           EXPECTED_DART_REVISION: ${{ inputs.expected_dart_revision || '' }}
         shell: bash
         run: |
           set -euo pipefail
-          arguments=(--version "$FLUTTER_VERSION" --full-render)
+          arguments=(--version "$FLUTTER_VERSION" --full-render --verify-gitiles)
           if [[ -n "$EXPECTED_DART_REVISION" ]]; then
             arguments+=(--expected-dart-revision "$EXPECTED_DART_REVISION")
           fi
           python3 scripts/check_flutter_engine_dart_pins.py "${arguments[@]}"
+
+  latest-stable-deps-audit:
+    name: Dynamic latest stable Flutter DEPS and Gitiles audit
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Audit dynamically selected latest stable Engine DEPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check_flutter_engine_dart_pins.py \
+            --version latest --full-render --verify-gitiles
+
+  historical-regression-350:
+    name: Historical 3.50 regression DEPS and Gitiles audit
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter_version: ['3.50.0', '3.50.1']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Audit historical Flutter ${{ matrix.flutter_version }} DEPS
+        env:
+          FLUTTER_VERSION: ${{ matrix.flutter_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check_flutter_engine_dart_pins.py \
+            --version "$FLUTTER_VERSION" --full-render --verify-gitiles

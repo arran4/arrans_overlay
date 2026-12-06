@@ -308,6 +308,28 @@ def apply_release_identity(text: str, release: FlutterReleaseSpec) -> str:
 		f'\t~dev-libs/flutter-engine-{release.base_version}',
 		"Flutter Engine dependency atom",
 	)
+	updated, dart_count = re.subn(
+		r'^\t(?:>=)?virtual/dart(?:-[^\s]+)?$',
+		f'\t>=virtual/dart-{release.dart_sdk_version}',
+		text,
+		flags=re.MULTILINE,
+	)
+	if dart_count != 2:
+		raise ValueError(
+			f"expected 2 virtual/dart atoms in Flutter ebuild, found {dart_count}"
+		)
+	text = replace_exactly_once(
+		updated,
+		r'\$\{DISTDIR\}/flutter-material-fonts-[0-9a-f]+\.zip',
+		f'${{DISTDIR}}/flutter-material-fonts-{release.material_fonts_revision[:8]}.zip',
+		"src_unpack Material fonts distfile",
+	)
+	text = replace_exactly_once(
+		text,
+		r'\$\{DISTDIR\}/flutter-gradle-wrapper-[0-9a-f]+\.tgz',
+		f'${{DISTDIR}}/flutter-gradle-wrapper-{release.gradle_wrapper_revision[:8]}.tgz',
+		"src_unpack Gradle wrapper distfile",
+	)
 	if 'local build_date' not in text:
 		text = replace_exactly_once(
 			text,
