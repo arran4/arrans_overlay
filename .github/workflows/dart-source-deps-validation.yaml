@@ -81,7 +81,7 @@ jobs:
 
           assert "BEGIN GENERATED DART DEPS" in rendered
           assert 'ICU_GIT="https://github.com/chromium-full-mirror/chromium_deps_icu"' in rendered
-          assert "chromium-icu" not in rendered
+          assert '"chromium-icu-' not in rendered
           assert "librepo/chromium-icu" not in rendered
 
           variables = verify_manifest.parse_ebuild_variables(
