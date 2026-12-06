@@ -28,8 +28,8 @@ KEYWORDS="~amd64 ~arm64"
 IUSE="+systemd rocm"
 RESTRICT="strip"
 BDEPEND="app-arch/zstd"
-DEPEND=">=acct-user/ollama-0-r4 acct-group/ollama"
-RDEPEND=">=acct-user/ollama-0-r4 acct-group/ollama"
+DEPEND=">=acct-user/ollama-0-r5 acct-group/ollama"
+RDEPEND=">=acct-user/ollama-0-r5 acct-group/ollama"
 
 inherit systemd
 
