@@ -204,6 +204,12 @@ printf '%s\n' 'int main() { return 0; }' | \
 
 emerge_target_dependencies() {
 	emerge -v \
+		--usepkg --getbinpkg --binpkg-changed-deps=y \
+		--autounmask=y --autounmask-keep-masks=y \
+		--autounmask-write=y --autounmask-continue=y \
+		--backtrack=50 \
+		"${virtual_atom}"
+	emerge -v \
 		--onlydeps \
 		--usepkg --getbinpkg --binpkg-changed-deps=y \
 		--usepkg-exclude dev-libs/flutter-engine \
