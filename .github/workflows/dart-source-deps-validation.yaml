@@ -1,0 +1,120 @@
+name: Dart Source DEPS Validation
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      dart_version:
+        description: Optional Dart stable release to audit (defaults to latest)
+        required: false
+        type: string
+  pull_request:
+    branches: [main]
+    paths:
+      - 'dev-lang/dart/**'
+      - 'dev-lang/dart-bootstrap-bin/**'
+      - 'virtual/dart/**'
+      - 'scripts/generate_dart_ebuild.py'
+      - 'scripts/test_generate_dart_ebuild.py'
+      - 'scripts/update_dart_source.py'
+      - 'scripts/verify_manifest.py'
+      - 'scripts/test_dart_source.sh'
+      - '.github/workflows/dart-source-deps-validation.yaml'
+
+concurrency:
+  group: dart-deps-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-dart-deps:
+    name: Validate Dart DEPS (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ['3.14.0', 'latest']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Render strict DEPS and verify chromium_deps_icu archive
+        env:
+          TARGET_SELECTOR: ${{ inputs.dart_version && matrix.target == 'latest' && inputs.dart_version || matrix.target }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          import time
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          sys.path.insert(0, "scripts")
+          import generate_dart_ebuild as generator
+          import verify_manifest
+
+          selector = os.environ["TARGET_SELECTOR"]
+          if selector == "latest":
+              url = "https://storage.googleapis.com/dart-archive/channels/stable/release/latest/VERSION"
+              with urllib.request.urlopen(url, timeout=30) as resp:
+                  version = json.loads(resp.read().decode("utf-8"))["version"]
+          else:
+              version = selector
+
+          generator.DART_VERSION = version
+          generator.BOOTSTRAP_SDK_TAG = generator.bootstrap_for_version(version)[0]
+          generator.SDK_DEPS_URL = f"https://raw.githubusercontent.com/dart-lang/sdk/{version}/DEPS"
+
+          deps_path, temporary = generator.obtain_deps(None)
+          try:
+              rendered = generator.render(deps_path)
+          finally:
+              if temporary is not None:
+                  temporary.cleanup()
+
+          assert "BEGIN GENERATED DART DEPS" in rendered
+          assert 'ICU_GIT="https://github.com/chromium-full-mirror/chromium_deps_icu"' in rendered
+          assert "chromium-icu" not in rendered
+          assert "librepo/chromium-icu" not in rendered
+
+          variables = verify_manifest.parse_ebuild_variables(
+              f"dart-{version}.ebuild", rendered
+          )
+          assert variables is not None
+          uris = verify_manifest.extract_uris(rendered, variables)
+          icu_entries = [
+              (u, fn) for u, fn in uris
+              if fn.startswith("dart-dep-chromium-icu-")
+          ]
+          assert len(icu_entries) == 1, f"expected 1 ICU entry, got {icu_entries}"
+          icu_url, icu_fn = icu_entries[0]
+          icu_rev = variables["ICU_REV"]
+
+          with tempfile.TemporaryDirectory(prefix="dart-icu-verify-") as tmp:
+              archive = Path(tmp) / icu_fn
+              backoffs = (5, 10, 20)
+              for attempt in range(len(backoffs) + 1):
+                  try:
+                      with urllib.request.urlopen(icu_url, timeout=90) as resp:
+                          archive.write_bytes(resp.read())
+                      break
+                  except (urllib.error.HTTPError, urllib.error.URLError) as exc:
+                      if attempt < len(backoffs):
+                          time.sleep(backoffs[attempt])
+                          continue
+                      raise RuntimeError(f"failed to download {icu_url}: {exc}") from exc
+              subprocess.run(["gzip", "-t", str(archive)], check=True)
+              listing = subprocess.check_output(["tar", "-tzf", str(archive)], text=True)
+              expected_member = f"chromium_deps_icu-{icu_rev}/BUILD.gn"
+              assert expected_member in listing.splitlines(), (
+                  f"missing {expected_member} in {icu_fn}"
+              )
+          print(f"PASS: Dart {version} strict DEPS and {icu_fn} verified")
+          PY
