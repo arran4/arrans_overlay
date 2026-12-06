@@ -17,7 +17,7 @@ PROVIDERS = {
 }
 VERSION = re.compile(r"^(\d+(?:\.\d+){2,})(?:-r(\d+))?\.ebuild$")
 PINNED_VIRTUAL = re.compile(
-    r"(?:~|=)virtual/(dart|flutter)-(\d+(?:\.\d+){2,})(?:-r\d+)?"
+    r"(?<![<>!=~])(?:~|=)virtual/(dart|flutter)-(\d+(?:\.\d+){2,})(?:-r\d+)?"
 )
 
 

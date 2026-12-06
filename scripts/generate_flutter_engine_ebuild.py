@@ -649,6 +649,7 @@ def load_deps(path: Path) -> dict[str, object]:
             "download_windows_deps": False,
             "download_emsdk": False,
             "download_linux_deps": True,
+            "build_devtools_from_source": False,
             "build_devtools_from_sources": False,
             "download_dart_sdk": True,
             "download_esbuild": True,

@@ -169,6 +169,28 @@ class VirtualProviderTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot retire pinned virtual"):
             virtuals.cleanup(self.root)
 
+    def test_cleanup_allows_ge_virtual_consumer_and_retires_exact_pin(self):
+        self.provider("dart-bin", "3.14.2")
+        virtuals.ensure_virtual(self.root, "dart", "3.14.2")
+        self.provider("dart", "3.14.2")
+        self.provider("flutter-bin", "3.50.2")
+        consumer = self.provider("flutter", "3.50.2")
+        consumer.write_text('EAPI=8\nKEYWORDS="~amd64"\nRDEPEND=">=virtual/dart-3.14.2"\n')
+        virtuals.prepare(self.root)
+        virtuals.cleanup(self.root)
+        self.assertEqual(
+            sorted(p.name for p in (self.root / "virtual/dart").glob("*.ebuild")),
+            ["dart-3.14.2-r1.ebuild"],
+        )
+
+        older = self.provider("dart", "3.13.3")
+        virtuals.ensure_virtual(self.root, "dart", "3.13.3")
+        exact = self.provider("flutter", "3.47.1")
+        exact.write_text('EAPI=8\nKEYWORDS="~amd64"\nRDEPEND="=virtual/dart-3.13.3"\n')
+        older.unlink()
+        with self.assertRaisesRegex(ValueError, "cannot retire pinned virtual"):
+            virtuals.cleanup(self.root)
+
     def test_cleanup_refuses_missing_replacement(self):
         self.provider("dart", "3.13.3")
         self.provider("flutter-bin", "3.47.7")
