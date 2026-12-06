@@ -15,6 +15,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 import generate_flutter_engine_ebuild as generator
@@ -241,8 +243,22 @@ def verify_gitiles_archives(
     verified: list[str] = []
     for url, filename in gitiles_uris:
         archive_path = tmp_dir / filename
-        with urllib.request.urlopen(url, timeout=90) as response:
-            archive_path.write_bytes(response.read())
+        backoffs = (5, 10, 20)
+        for attempt in range(len(backoffs) + 1):
+            try:
+                with urllib.request.urlopen(url, timeout=90) as response:
+                    archive_path.write_bytes(response.read())
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code in {429, 500, 502, 503, 504} and attempt < len(backoffs):
+                    time.sleep(backoffs[attempt])
+                    continue
+                raise ValueError(f"failed to download {url}: {exc}") from exc
+            except urllib.error.URLError as exc:
+                if attempt < len(backoffs):
+                    time.sleep(backoffs[attempt])
+                    continue
+                raise ValueError(f"failed to download {url}: {exc}") from exc
         subprocess.run(["gzip", "-t", str(archive_path)], check=True)
         listing = subprocess.check_output(
             ["tar", "-tzf", str(archive_path)], text=True

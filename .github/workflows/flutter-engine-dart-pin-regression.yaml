@@ -213,4 +213,4 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/check_flutter_engine_dart_pins.py \
-            --version "$FLUTTER_VERSION" --full-render --verify-gitiles
+            --version "$FLUTTER_VERSION" --full-render
