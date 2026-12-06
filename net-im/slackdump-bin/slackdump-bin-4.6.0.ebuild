@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 1b69dd1b21f52e1cc34ebb763f82a3a6a8bef4c9
+#   commit: 61b21d8a261a18b36f6a216336dba6c1a7c69cb8
 #   workflow: .github/workflows/net-im-slackdump-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -10,11 +10,11 @@ DESCRIPTION+="files, and users locally without admin privileges."
 HOMEPAGE=""
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/rusq/slackdump/releases/download/v4.5.5/slackdump_Linux_x86_64.tar.gz "
+SRC_URI+="https://github.com/rusq/slackdump/releases/download/v4.6.0/slackdump_Linux_x86_64.tar.gz "
 SRC_URI+=" -> ${P}-slackdump_Linux_x86_64.tar.gz  )   arm64? (   "
-SRC_URI+="https://github.com/rusq/slackdump/releases/download/v4.5.5/slackdump_Linux_arm64.tar.gz "
+SRC_URI+="https://github.com/rusq/slackdump/releases/download/v4.6.0/slackdump_Linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-slackdump_Linux_arm64.tar.gz  )   x86? (   "
-SRC_URI+="https://github.com/rusq/slackdump/releases/download/v4.5.5/slackdump_Linux_i386.tar.gz "
+SRC_URI+="https://github.com/rusq/slackdump/releases/download/v4.6.0/slackdump_Linux_i386.tar.gz "
 SRC_URI+=" -> ${P}-slackdump_Linux_i386.tar.gz  )  "
 LICENSE=""
 LICENSE+="GNU General Public License v3.0"

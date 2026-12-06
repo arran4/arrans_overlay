@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 742c65e4ce3b586aac76fb40fae8d5bbee21e76d
+#   commit: d2731373a576b55c62e47fcaa44ef84336e2df15
 #   workflow: .github/workflows/dev-vcs-lazygit-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -10,13 +10,13 @@ HOMEPAGE=""
 HOMEPAGE+="https://github.com/jesseduffield/lazygit"
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/jesseduffield/lazygit/releases/download/v0.66.3/lazygit_0.66.3_linux_x86_64.tar.gz "
+SRC_URI+="https://github.com/jesseduffield/lazygit/releases/download/v0.67.0/lazygit_0.67.0_linux_x86_64.tar.gz "
 SRC_URI+=" -> ${P}-lazygit_${PV}_linux_x86_64.tar.gz  )   arm? (   "
-SRC_URI+="https://github.com/jesseduffield/lazygit/releases/download/v0.66.3/lazygit_0.66.3_linux_armv6.tar.gz "
+SRC_URI+="https://github.com/jesseduffield/lazygit/releases/download/v0.67.0/lazygit_0.67.0_linux_armv6.tar.gz "
 SRC_URI+=" -> ${P}-lazygit_${PV}_linux_armv6.tar.gz  )   arm64? (   "
-SRC_URI+="https://github.com/jesseduffield/lazygit/releases/download/v0.66.3/lazygit_0.66.3_linux_arm64.tar.gz "
+SRC_URI+="https://github.com/jesseduffield/lazygit/releases/download/v0.67.0/lazygit_0.67.0_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-lazygit_${PV}_linux_arm64.tar.gz  )   x86? (   "
-SRC_URI+="https://github.com/jesseduffield/lazygit/releases/download/v0.66.3/lazygit_0.66.3_linux_32-bit.tar.gz "
+SRC_URI+="https://github.com/jesseduffield/lazygit/releases/download/v0.67.0/lazygit_0.67.0_linux_32-bit.tar.gz "
 SRC_URI+=" -> ${P}-lazygit_${PV}_linux_32-bit.tar.gz  )  "
 LICENSE=""
 LICENSE+="MIT License"

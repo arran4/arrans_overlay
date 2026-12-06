@@ -100,14 +100,30 @@ def extract_uris(content, variables):
     lines = [line.split('#', 1)[0] for line in content.splitlines()]
     clean_content = '\n'.join(lines)
 
-    match = re.search(r'SRC_URI\s*=\s*"([^"]*)"', clean_content, re.DOTALL)
-    if not match:
-        match = re.search(r"SRC_URI\s*=\s*'([^']*)'", clean_content, re.DOTALL)
-
-    if not match:
+    # Generated ebuilds may assemble SRC_URI with quoted += fragments.
+    # Fold only literal assignments in order; never evaluate shell commands.
+    assignments = list(re.finditer(
+        r"^[ \t]*SRC_URI[ \t]*(\+?=)[ \t]*([\"'])(.*?)\2",
+        clean_content, re.MULTILINE | re.DOTALL,
+    ))
+    starts = list(re.finditer(
+        r"^[ \t]*SRC_URI[ \t]*\+?=",
+        clean_content, re.MULTILINE,
+    ))
+    if len(assignments) != len(starts):
+        raise ValueError("Unsupported SRC_URI assignment syntax")
+    if not assignments:
         return []
 
-    src_uri_body = match.group(1)
+    src_uri_body = ""
+    for assignment in assignments:
+        # Reject a partial match (e.g. embedded quotes or shell expressions).
+        if clean_content[assignment.end():].split("\n", 1)[0].strip():
+            raise ValueError("Unsupported SRC_URI assignment suffix")
+        if assignment.group(1) == "=":
+            src_uri_body = assignment.group(3)
+        else:
+            src_uri_body += assignment.group(3)
     src_uri_body = resolve_variables(src_uri_body, variables)
 
     tokens = src_uri_body.split()
@@ -139,14 +155,20 @@ def upsert_worker(url, filename):
         open(temp_path, 'a').close()
 
         try:
-            subprocess.run(['g2', 'manifest', 'upsert-from-url', url, filename, temp_path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            subprocess.run(
+                ['g2', 'manifest', 'upsert-from-url', url, filename, temp_path],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                text=True,
+            )
 
             with open(temp_path, 'r') as f:
                 lines = f.readlines()
 
             return lines
         except subprocess.CalledProcessError as e:
-            raise RuntimeError(f"Upsert failed for {url}: {e}") from e
+            stderr = (e.stderr or "").strip()
+            detail = f": {stderr}" if stderr else ""
+            raise RuntimeError(f"Upsert failed for {url}: {e}{detail}") from e
 
 def process_directory(directory):
     print(f"Processing directory: {directory}")

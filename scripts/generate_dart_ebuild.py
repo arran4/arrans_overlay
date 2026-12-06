@@ -324,6 +324,7 @@ SHORT_NAMES = {
     "clang-format": "CLANG_FORMAT",
     "chromium-src-third_party-zlib": "ZLIB",
     "chromium-icu": "ICU",
+    "chromium_deps_icu": "ICU",
     "dart_style": "DART_STYLE",
     "devtools": "DEVTOOLS_SHARED",
     "leak_tracker": "LEAK_TRACKER",
@@ -338,6 +339,7 @@ SHORT_NAMES = {
 # Named repository variables for exceptionally long upstream repository URLs
 # to ensure SRC_URI entries remain readable and within Gentoo's 80-column limit.
 REPOSITORY_VARIABLES = {
+    "https://github.com/chromium-full-mirror/chromium_deps_icu": "ICU_GIT",
     "https://github.com/google/webkit_inspection_protocol.dart": "WEBKIT_GIT",
     "https://github.com/gsource-mirror/chromium-src-third_party-zlib": "ZLIB_GIT",
 }
@@ -562,7 +564,10 @@ def git_source(
     name = SHORT_NAMES.get(repository_name)
     if name is None:
         name = re.sub(r"[^A-Za-z0-9]+", "_", repository_name).strip("_").upper()
-    filename = f"dart-dep-{name.lower().replace('_', '-')}-{revision[:8]}.tar.gz"
+    if repository == "https://github.com/chromium-full-mirror/chromium_deps_icu":
+        filename = f"dart-dep-chromium-icu-{revision[:8]}.tar.gz"
+    else:
+        filename = f"dart-dep-{name.lower().replace('_', '-')}-{revision[:8]}.tar.gz"
     return GitSource(name, repository, revision, filename, relative)
 
 
@@ -581,7 +586,7 @@ def stable_github_repository(repository: str) -> str:
             "https://github.com/google/boringssl"
         ),
         "https://chromium.googlesource.com/chromium/deps/icu": (
-            "https://github.com/librepo/chromium-icu"
+            "https://github.com/chromium-full-mirror/chromium_deps_icu"
         ),
         "https://chromium.googlesource.com/chromium/src/third_party/zlib": (
             "https://github.com/gsource-mirror/chromium-src-third_party-zlib"
