@@ -147,7 +147,7 @@ BDEPEND="${PYTHON_DEPS}
 
 PATCHES=(
 	"${FILESDIR}/dart-gentoo-gcc-prefixes-r1.patch"
-	"${FILESDIR}/dart-no-prebuilt-devtools-r1.patch"
+	"${FILESDIR}/dart-no-prebuilt-devtools-r2.patch"
 	"${FILESDIR}/dart-binaryen-assert-unused-r1.patch"
 )
 
@@ -173,7 +173,7 @@ src_prepare() {
 	mkdir -p build/config buildtools/ninja || die
 	printf '%s\n' \
 		'declare_args() {' \
-		'  build_devtools_from_sources = false' \
+		'  build_devtools_from_source = false' \
 		'}' \
 		> build/config/gclient_args.gni || die
 	ln -s "/opt/dart-bootstrap-3.14.0-226.0.dev" \
