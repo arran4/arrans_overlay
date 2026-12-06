@@ -82,10 +82,14 @@ class ReviewedExclusionTest(unittest.TestCase):
         self.assertEqual(original, generator.REVIEWED_EXCLUSIONS)
         self.assertEqual(original, baseline)
         self.assertEqual(
-            set(original) - {"engine/src/flutter/third_party/icu"},
+            set(original) - {
+                "engine/src/flutter/third_party/icu",
+                "engine/src/flutter/third_party/re2",
+            },
             set(changed),
         )
         self.assertNotIn("engine/src/flutter/third_party/icu", changed)
+        self.assertNotIn("engine/src/flutter/third_party/re2", changed)
         for destination, (identity, reason) in changed.items():
             with self.subTest(destination=destination):
                 self.assertEqual(reason, original[destination][1])

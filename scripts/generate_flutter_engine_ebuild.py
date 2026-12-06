@@ -830,8 +830,10 @@ def reviewed_exclusions_for_flutter_version(
     if minor != "3.50":
         raise ValueError(f"unreviewed Clang seed for Flutter {version}")
     updated = reviews.copy()
-    # Flutter 3.50 materializes upstream ICU directly from chromium_deps_icu.
+    # Flutter 3.50 materializes upstream ICU directly from chromium_deps_icu
+    # and impellerc now depends on //flutter/third_party/re2.
     updated.pop("engine/src/flutter/third_party/icu", None)
+    updated.pop("engine/src/flutter/third_party/re2", None)
     for destination, selected_revision in (
         REVIEWED_FLUTTER_350_REVISIONS.items()
     ):
