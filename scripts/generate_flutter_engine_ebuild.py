@@ -62,6 +62,9 @@ class GitSource:
     destination: str
     subdirectory: str | None = None
     archive_kind: str = "github"
+    patch_repository: str | None = None
+    patch_revision: str | None = None
+    patch_filename: str | None = None
 
     @property
     def repository_name(self) -> str:
@@ -927,52 +930,64 @@ def git_source(
         destination == "engine/src/flutter/third_party/shaderc"
         and reviewed_flutter_350_release(FLUTTER_VERSION)
     ):
-        # The reviewed 3.50 line pins its own fork, not google/shaderc.
-        # Gitiles publishes the exact commit as a rootless tar archive.
+        # The reviewed 3.50 line pins one fork commit above google/shaderc;
+        # Gitiles +archive tarballs vary per fetch, so use deterministic
+        # GitHub parent tarball + deterministic Gitiles %5E%21 commit patch.
         if (
             repository != "https://flutter.googlesource.com/third_party/shaderc"
             or revision != "70b1130380fcbf1d1e9719ee78ba7202a5161424"
         ):
             raise ValueError("unreviewed Flutter shaderc source revision")
+        base_rev = "0c40fcc31d5cf56fba33bff0b1d469c344139cd8"
         return GitSource(
-            "SHADERC", repository, revision,
-            f"flutter-dep-shaderc-{revision[:8]}.tar.gz",
+            "SHADERC", "https://github.com/google/shaderc", base_rev,
+            f"flutter-dep-shaderc-{base_rev[:8]}.tar.gz",
             destination.removeprefix("engine/src/"),
-            archive_kind="gitiles",
+            archive_kind="github+gitiles-patch",
+            patch_repository=repository,
+            patch_revision=revision,
+            patch_filename=f"flutter-dep-shaderc-{revision[:8]}.patch.b64",
         )
     if (
         destination == "engine/src/flutter/third_party/swiftshader"
         and reviewed_flutter_350_release(FLUTTER_VERSION)
     ):
-        # Flutter's patched SwiftShader fork has no matching GitHub SHA.
+        # Flutter's SwiftShader fork is one commit above google/swiftshader.
         if (
             repository.removesuffix(".git")
             != "https://flutter.googlesource.com/third_party/swiftshader"
             or revision != "1be9f83618f8ba258431c0c13d7a083eb193df11"
         ):
             raise ValueError("unreviewed Flutter swiftshader source revision")
+        base_rev = "a7c547b55474c3d8bde53711eae24ae0e28bbc0a"
         return GitSource(
-            "SWIFTSHADER", repository.removesuffix(".git"), revision,
-            f"flutter-dep-swiftshader-{revision[:8]}.tar.gz",
+            "SWIFTSHADER", "https://github.com/google/swiftshader", base_rev,
+            f"flutter-dep-swiftshader-{base_rev[:8]}.tar.gz",
             destination.removeprefix("engine/src/"),
-            archive_kind="gitiles",
+            archive_kind="github+gitiles-patch",
+            patch_repository=repository.removesuffix(".git"),
+            patch_revision=revision,
+            patch_filename=f"flutter-dep-swiftshader-{revision[:8]}.patch.b64",
         )
     if (
         destination == "engine/src/flutter/third_party/vulkan-deps/glslang/src"
         and reviewed_flutter_350_release(FLUTTER_VERSION)
     ):
-        # Flutter's forked glslang revision differs from Khronos on GitHub.
-        # Use the exact pinned Gitiles archive instead of a substitute SHA.
+        # Flutter's forked glslang commit is one commit above KhronosGroup.
         if (
             repository != "https://flutter.googlesource.com/third_party/glslang"
             or revision != "fdbdca9263a4c09dbfb4a51c76e3e9d9f52bc504"
         ):
             raise ValueError("unreviewed Flutter glslang source revision")
+        base_rev = "ce138e2c2d6992b31ff4cd2e955904637785a881"
         return GitSource(
-            "VK_GLSLANG", repository, revision,
-            f"flutter-dep-vk-glslang-{revision[:8]}.tar.gz",
+            "VK_GLSLANG", "https://github.com/KhronosGroup/glslang", base_rev,
+            f"flutter-dep-vk-glslang-{base_rev[:8]}.tar.gz",
             destination.removeprefix("engine/src/"),
-            archive_kind="gitiles",
+            archive_kind="github+gitiles-patch",
+            patch_repository=repository,
+            patch_revision=revision,
+            patch_filename=f"flutter-dep-vk-glslang-{revision[:8]}.patch.b64",
         )
     repository = stable_github_repository(repository.removesuffix(".git"))
     relative = destination.removeprefix("engine/src/")
@@ -1196,23 +1211,29 @@ def render(deps_path: Path) -> str:
     lines = [BEGIN]
     for identifier, source in sorted(identifiers.items()):
         lines.append(f'{identifier}_REV="{source.revision}"')
+        if source.patch_revision is not None:
+            lines.append(f'{identifier}_PATCH_REV="{source.patch_revision}"')
 
     repo_var_lines = []
     used_repo_vars: set[str] = set()
     uses_chromium_mirror = False
     for identifier, source in sorted(identifiers.items()):
-        if source.repository in REPOSITORY_VARIABLES:
-            var_name = REPOSITORY_VARIABLES[source.repository]
-            if var_name not in used_repo_vars:
-                used_repo_vars.add(var_name)
-                if source.repository.startswith(CHROMIUM_MIRROR + "/"):
-                    uses_chromium_mirror = True
-                    suffix = source.repository.removeprefix(CHROMIUM_MIRROR)
-                    repo_var_lines.append(
-                        f'{var_name}="${{CHROMIUM_MIRROR}}{suffix}"'
-                    )
-                else:
-                    repo_var_lines.append(f'{var_name}="{source.repository}"')
+        repos = [source.repository]
+        if source.patch_repository is not None:
+            repos.append(source.patch_repository)
+        for repo in repos:
+            if repo in REPOSITORY_VARIABLES:
+                var_name = REPOSITORY_VARIABLES[repo]
+                if var_name not in used_repo_vars:
+                    used_repo_vars.add(var_name)
+                    if repo.startswith(CHROMIUM_MIRROR + "/"):
+                        uses_chromium_mirror = True
+                        suffix = repo.removeprefix(CHROMIUM_MIRROR)
+                        repo_var_lines.append(
+                            f'{var_name}="${{CHROMIUM_MIRROR}}{suffix}"'
+                        )
+                    else:
+                        repo_var_lines.append(f'{var_name}="{repo}"')
 
     path_var_lines = [
         'DART_PKG_DIR="flutter/third_party/dart/third_party/pkg"',
@@ -1266,15 +1287,26 @@ def render(deps_path: Path) -> str:
             if source.repository in REPOSITORY_VARIABLES
             else source.repository
         )
-        if source.archive_kind == "gitiles":
-            lines.append(
-                f"\t{repo_expr}/+archive/${{{identifier}_REV}}.tar.gz"
-            )
-        else:
-            lines.append(
-                f"\t{repo_expr}/archive/${{{identifier}_REV}}.tar.gz"
-            )
+        lines.append(
+            f"\t{repo_expr}/archive/${{{identifier}_REV}}.tar.gz"
+        )
         lines.append(f"\t\t-> {source.filename}")
+        if (
+            source.archive_kind == "github+gitiles-patch"
+            and source.patch_repository is not None
+            and source.patch_revision is not None
+            and source.patch_filename is not None
+        ):
+            patch_expr = (
+                f"${{{REPOSITORY_VARIABLES[source.patch_repository]}}}"
+                if source.patch_repository in REPOSITORY_VARIABLES
+                else source.patch_repository
+            )
+            lines.append(
+                f"\t{patch_expr}/+/${{{identifier}_PATCH_REV}}"
+                "%5E%21?format=TEXT"
+            )
+            lines.append(f"\t\t-> {source.patch_filename}")
     lines.extend(['"', END])
     too_long = [
         (index, line)
@@ -1326,49 +1358,60 @@ def apply_release_identity(text: str, release: FlutterReleaseSpec) -> str:
 
 
 def install_gitiles_shaderc_unpack(ebuild: str, generated: str) -> str:
-    """Isolate rootless Gitiles fork archives before source-tree moves."""
+    """Skip .patch.b64 in src_unpack and apply deterministic patches."""
     names = ("SHADERC", "SWIFTSHADER", "VK_GLSLANG")
     active = [
         name for name in names
-        if "+archive/${" + name + "_REV}.tar.gz" in generated
+        if f"${{{name}_PATCH_REV}}%5E%21?format=TEXT" in generated
     ]
     if not active:
         return ebuild
-    original = "src_unpack() {\n\tdefault\n"
-    header = """src_unpack() {
-\t# Gitiles archives are rootless, unlike the other GitHub distfiles.
-\tlocal archive
-\tfor archive in ${A}; do
-\t\tcase ${archive} in
-"""
-    skip = []
-    unpack = []
-    for name in active:
-        label = name.lower().replace("_", "-")
-        root_name = "glslang" if name == "VK_GLSLANG" else label
-        dist = "flutter-dep-" + label + "-${" + name + "_REV:0:8}.tar.gz"
-        root = root_name + "-${" + name + "_REV}"
-        skip.append("\t\t\t" + dist + ") continue ;;\n")
-        unpack.append(
-            "\tmkdir -p \"${WORKDIR}/" + root + "\" || die\n"
-            "\t(\n"
-            "\t\tcd \"${WORKDIR}/" + root + "\" || exit 1\n"
-            "\t\tunpack \"" + dist + "\"\n"
-            "\t) || die\n"
-        )
-    replacement = (
-        header + "".join(skip)
-        + """\t\tesac
-\t\tunpack "${archive}" || die
-\tdone
-"""
-        + "".join(unpack) + "\n"
+    unpack_orig = "src_unpack() {\n\tdefault\n"
+    unpack_repl = (
+        "src_unpack() {\n"
+        "\t# Gitiles patch files are decoded in src_prepare, not unpacked.\n"
+        "\tlocal archive\n"
+        "\tfor archive in ${A}; do\n"
+        "\t\tcase ${archive} in\n"
+        "\t\t\t*.patch.b64) continue ;;\n"
+        "\t\tesac\n"
+        '\t\tunpack "${archive}" || die\n'
+        "\tdone\n"
     )
-    if original in ebuild:
-        return ebuild.replace(original, replacement, 1)
-    if replacement in ebuild:
-        return ebuild
-    raise ValueError("unexpected Flutter Engine src_unpack template")
+    result = ebuild
+    if unpack_orig in result:
+        result = result.replace(unpack_orig, unpack_repl, 1)
+    elif unpack_repl not in result:
+        raise ValueError("unexpected Flutter Engine src_unpack template")
+
+    prepare_orig = "src_prepare() {\n\tdefault\n"
+    patch_lines = [
+        "src_prepare() {",
+        "\t# Apply deterministic Gitiles fork commits onto GitHub bases.",
+        "\tlocal p",
+    ]
+    dest_map = {
+        "SHADERC": ("shaderc", "flutter/third_party/shaderc"),
+        "SWIFTSHADER": ("swiftshader", "flutter/third_party/swiftshader"),
+        "VK_GLSLANG": ("vk-glslang", '"${VK_DEPS_DIR}/glslang/src"'),
+    }
+    for name in active:
+        label, target_dir = dest_map[name]
+        patch_lines.extend([
+            f'\tp="flutter-dep-{label}-${{{name}_PATCH_REV:0:8}}.patch.b64"',
+            f'\tbase64 -d "${{DISTDIR}}/${{p}}" > "${{T}}/{label}.patch"'
+            " || die",
+            f"\tpushd {target_dir} >/dev/null || die",
+            f'\teapply "${{T}}/{label}.patch"',
+            "\tpopd >/dev/null || die",
+        ])
+    patch_lines.extend(["", "\tdefault\n"])
+    prepare_repl = "\n".join(patch_lines)
+    if prepare_orig in result:
+        result = result.replace(prepare_orig, prepare_repl, 1)
+    elif prepare_repl not in result:
+        raise ValueError("unexpected Flutter Engine src_prepare template")
+    return result
 
 
 

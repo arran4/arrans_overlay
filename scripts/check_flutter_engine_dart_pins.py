@@ -7,6 +7,7 @@ that unrelated upstream DEPS exclusion changes have been reviewed.
 from __future__ import annotations
 
 import argparse
+import base64
 from contextlib import contextmanager
 import json
 import os
@@ -228,10 +229,29 @@ def selected_generator_release(version: str, engine_rev: str, dart_pin: str):
         generator.DART_REVISION = orig_dart
 
 
+def _download_with_retry(url: str) -> bytes:
+    backoffs = (5, 10, 20)
+    for attempt in range(len(backoffs) + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=90) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code in {429, 500, 502, 503, 504} and attempt < len(backoffs):
+                time.sleep(backoffs[attempt])
+                continue
+            raise ValueError(f"failed to download {url}: {exc}") from exc
+        except urllib.error.URLError as exc:
+            if attempt < len(backoffs):
+                time.sleep(backoffs[attempt])
+                continue
+            raise ValueError(f"failed to download {url}: {exc}") from exc
+    raise ValueError(f"failed to download {url}")
+
+
 def verify_gitiles_archives(
     rendered: str, version: str, engine_rev: str, tmp_dir: Path,
 ) -> list[str]:
-    """Download, gzip-test, and list every Gitiles +archive distfile."""
+    """Verify deterministic Gitiles patch URIs and their GitHub parent archives."""
     content = f'FLUTTER_ENGINE_REV="{engine_rev}"\n{rendered}'
     variables = verify_manifest.parse_ebuild_variables(
         f"flutter-engine-{version}.ebuild", content
@@ -239,33 +259,42 @@ def verify_gitiles_archives(
     if not variables:
         raise ValueError(f"cannot parse rendered variables for {version}")
     uris = verify_manifest.extract_uris(content, variables)
-    gitiles_uris = [(url, fn) for url, fn in uris if "/+archive/" in url]
+    non_deterministic = [(u, fn) for u, fn in uris if "/+archive/" in u]
+    if non_deterministic:
+        raise ValueError(
+            "non-deterministic Gitiles +archive URI found: "
+            + non_deterministic[0][0]
+        )
+    patch_uris = [(u, fn) for u, fn in uris if "%5E%21?format=TEXT" in u]
+    parent_prefixes = (
+        "flutter-dep-shaderc-",
+        "flutter-dep-swiftshader-",
+        "flutter-dep-vk-glslang-",
+    )
+    tar_uris = [
+        (u, fn) for u, fn in uris
+        if fn.endswith(".tar.gz") and fn.startswith(parent_prefixes)
+    ]
     verified: list[str] = []
-    for url, filename in gitiles_uris:
+    for url, filename in patch_uris:
+        first = _download_with_retry(url)
+        second = _download_with_retry(url)
+        if first != second:
+            raise ValueError(f"non-deterministic Gitiles patch: {url}")
+        decoded = base64.b64decode(first, validate=True).decode("utf-8")
+        if "diff --git " not in decoded:
+            raise ValueError(f"unexpected Gitiles patch payload: {url}")
+        verified.append(f"{filename} ({len(first)} bytes)")
+    for url, filename in tar_uris:
         archive_path = tmp_dir / filename
-        backoffs = (5, 10, 20)
-        for attempt in range(len(backoffs) + 1):
-            try:
-                with urllib.request.urlopen(url, timeout=90) as response:
-                    archive_path.write_bytes(response.read())
-                break
-            except urllib.error.HTTPError as exc:
-                if exc.code in {429, 500, 502, 503, 504} and attempt < len(backoffs):
-                    time.sleep(backoffs[attempt])
-                    continue
-                raise ValueError(f"failed to download {url}: {exc}") from exc
-            except urllib.error.URLError as exc:
-                if attempt < len(backoffs):
-                    time.sleep(backoffs[attempt])
-                    continue
-                raise ValueError(f"failed to download {url}: {exc}") from exc
+        archive_path.write_bytes(_download_with_retry(url))
         subprocess.run(["gzip", "-t", str(archive_path)], check=True)
         listing = subprocess.check_output(
             ["tar", "-tzf", str(archive_path)], text=True
         )
         entries = [line for line in listing.splitlines() if line.strip()]
         if not entries:
-            raise ValueError(f"empty Gitiles archive: {url}")
+            raise ValueError(f"empty parent archive: {url}")
         verified.append(f"{filename} ({len(entries)} entries)")
     return verified
 
