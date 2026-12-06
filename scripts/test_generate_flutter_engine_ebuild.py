@@ -109,39 +109,65 @@ class ReviewedExclusionTest(unittest.TestCase):
                 source = generator.git_source(
                     "engine/src/flutter/third_party/shaderc", url
                 )
-                self.assertEqual(source.archive_kind, "gitiles")
+                self.assertEqual(source.archive_kind, "github+gitiles-patch")
                 self.assertEqual(source.identifier, "SHADERC")
                 self.assertEqual(
                     source.unpacked_source(), "shaderc-${SHADERC_REV}"
                 )
                 self.assertEqual(
-                    source.repository,
+                    source.repository, "https://github.com/google/shaderc"
+                )
+                self.assertEqual(
+                    source.revision, "0c40fcc31d5cf56fba33bff0b1d469c344139cd8"
+                )
+                self.assertEqual(
+                    source.patch_repository,
                     "https://flutter.googlesource.com/third_party/shaderc",
+                )
+                self.assertEqual(
+                    source.patch_revision,
+                    "70b1130380fcbf1d1e9719ee78ba7202a5161424",
+                )
+                self.assertEqual(
+                    source.patch_filename, "flutter-dep-shaderc-70b11303.patch.b64"
                 )
                 swiftshader = generator.git_source(
                     "engine/src/flutter/third_party/swiftshader",
                     "https://flutter.googlesource.com/third_party/"
                     "swiftshader.git@1be9f83618f8ba258431c0c13d7a083eb193df11",
                 )
-                self.assertEqual(swiftshader.archive_kind, "gitiles")
+                self.assertEqual(
+                    swiftshader.archive_kind, "github+gitiles-patch"
+                )
                 self.assertEqual(swiftshader.identifier, "SWIFTSHADER")
                 self.assertEqual(
                     swiftshader.unpacked_source(),
                     "swiftshader-${SWIFTSHADER_REV}",
+                )
+                self.assertEqual(
+                    swiftshader.repository,
+                    "https://github.com/google/swiftshader",
+                )
+                self.assertEqual(
+                    swiftshader.patch_revision,
+                    "1be9f83618f8ba258431c0c13d7a083eb193df11",
                 )
                 glslang = generator.git_source(
                     "engine/src/flutter/third_party/vulkan-deps/glslang/src",
                     "https://flutter.googlesource.com/third_party/glslang"
                     "@fdbdca9263a4c09dbfb4a51c76e3e9d9f52bc504",
                 )
-                self.assertEqual(glslang.archive_kind, "gitiles")
+                self.assertEqual(glslang.archive_kind, "github+gitiles-patch")
                 self.assertEqual(glslang.identifier, "VK_GLSLANG")
                 self.assertEqual(
                     glslang.unpacked_source(), "glslang-${VK_GLSLANG_REV}"
                 )
                 self.assertEqual(
-                    glslang.repository,
-                    "https://flutter.googlesource.com/third_party/glslang",
+                    glslang.repository, "https://github.com/KhronosGroup/glslang"
+                )
+                self.assertEqual(
+                    glslang.patch_revision,
+                    "fdbdca9263a4c09dbfb4a51c76e3e9d9f52bc504",
                 )
                 with self.assertRaisesRegex(ValueError, "unreviewed"):
                     generator.git_source(
@@ -286,23 +312,28 @@ class ReviewedExclusionTest(unittest.TestCase):
             )
 
     def test_gitiles_source_unpack_isolated_and_idempotent(self):
-        basic = "src_unpack() {\n\tdefault\n\n\t# existing moves\n}\n"
+        basic = (
+            "src_unpack() {\n\tdefault\n\n\t# existing moves\n}\n\n"
+            "src_prepare() {\n\tdefault\n\n\t# existing prep\n}\n"
+        )
         block = (
             "SRC_URI=\"\n"
-            "\t+archive/${SHADERC_REV}.tar.gz\n"
-            "\t+archive/${SWIFTSHADER_REV}.tar.gz\n"
-            "\t+archive/${VK_GLSLANG_REV}.tar.gz\n\""
+            "\t${SHADERC_GIT}/+/${SHADERC_PATCH_REV}%5E%21?format=TEXT\n"
+            "\t${SWIFTSHADER_GIT}/+/${SWIFTSHADER_PATCH_REV}%5E%21?format=TEXT\n"
+            "\t${FLUTTER_GLSLANG_GIT}/+/${VK_GLSLANG_PATCH_REV}%5E%21?format=TEXT\n\""
         )
         modified = generator.install_gitiles_shaderc_unpack(basic, block)
         self.assertIn("for archive in ${A}; do", modified)
+        self.assertIn("*.patch.b64) continue ;;", modified)
         self.assertIn("unpack \"${archive}\"", modified)
-        self.assertIn("shaderc-${SHADERC_REV}", modified)
-        self.assertIn("swiftshader-${SWIFTSHADER_REV}", modified)
-        self.assertIn("glslang-${VK_GLSLANG_REV}", modified)
-        self.assertIn("flutter-dep-vk-glslang-", modified)
+        self.assertIn("base64 -d", modified)
+        self.assertIn('eapply "${T}/shaderc.patch"', modified)
+        self.assertIn('eapply "${T}/swiftshader.patch"', modified)
+        self.assertIn('eapply "${T}/vk-glslang.patch"', modified)
         self.assertIn(
-            "flutter-dep-shaderc-${SHADERC_REV:0:8}", modified
+            "flutter-dep-shaderc-${SHADERC_PATCH_REV:0:8}.patch.b64", modified
         )
+        self.assertLess(modified.index("eapply"), modified.index("\tdefault\n"))
         self.assertEqual(
             generator.install_gitiles_shaderc_unpack(modified, block),
             modified,
