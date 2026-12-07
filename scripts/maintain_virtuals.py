@@ -19,6 +19,12 @@ VERSION = re.compile(r"^(\d+(?:\.\d+){2,})(?:-r(\d+))?\.ebuild$")
 PINNED_VIRTUAL = re.compile(
     r"(?<![<>!=~])(?:~|=)virtual/(dart|flutter)-(\d+(?:\.\d+){2,})(?:-r\d+)?"
 )
+BOUNDED_LOWER_VIRTUAL = re.compile(
+    r">=\s*virtual/(dart|flutter)-(\d+(?:\.\d+){2,})(?:-r\d+)?(?::=)?"
+)
+BOUNDED_UPPER_VIRTUAL = re.compile(
+    r"<\s*virtual/(dart|flutter)-(\d+(?:\.\d+){2,})(?:-r\d+)?"
+)
 
 
 def parsed_version(filename: str, package: str):
@@ -69,6 +75,7 @@ def virtual_content(root: Path, package: str, version: str):
     if not providers:
         raise ValueError(f"no real provider for virtual/{package}-{version}")
     keywords = provider_keywords(root, providers, version)
+    slot = '0/${PV}' if package == "dart" else "0"
     alternatives = "\n".join(
         f"\t~{directory}-{version}" for directory in providers
     )
@@ -77,7 +84,7 @@ def virtual_content(root: Path, package: str, version: str):
         "# Distributed under the terms of the GNU General Public License v2\n\n"
         "EAPI=8\n\n"
         f'DESCRIPTION="Virtual for the {package.title()} SDK"\n\n'
-        'SLOT="0"\n'
+        f'SLOT="{slot}"\n'
         f'KEYWORDS="{keywords}"\n\n'
         f'RDEPEND="|| (\n{alternatives}\n)"\n'
     )
@@ -121,14 +128,50 @@ def prepare(root: Path):
             ensure_virtual(root, package, versions[-1])
 
 
-def pinned_virtual_consumers(root: Path, package: str, version: str):
+def pinned_virtual_consumers(
+    root: Path,
+    package: str,
+    version: str,
+    surviving_versions: set[str] | None = None,
+):
     consumers = []
+    surviving = surviving_versions if surviving_versions is not None else set()
+    target_key = version_key(version)
     for path in root.glob("*/*/*.ebuild"):
         if path.parent == root / "virtual" / package:
             continue
-        for match in PINNED_VIRTUAL.finditer(path.read_text()):
+        text = path.read_text()
+        matched = False
+        for match in PINNED_VIRTUAL.finditer(text):
             if match.group(1) == package and match.group(2) == version:
-                consumers.append(str(path.relative_to(root)))
+                matched = True
+                break
+        if not matched and surviving_versions is not None:
+            lowers = [
+                m.group(2) for m in BOUNDED_LOWER_VIRTUAL.finditer(text)
+                if m.group(1) == package
+            ]
+            uppers = [
+                m.group(2) for m in BOUNDED_UPPER_VIRTUAL.finditer(text)
+                if m.group(1) == package
+            ]
+            if lowers:
+                lower = max(lowers, key=version_key)
+                upper = min(uppers, key=version_key) if uppers else None
+                lower_key = version_key(lower)
+                upper_key = version_key(upper) if upper else None
+                target_ok = target_key >= lower_key and (
+                    upper_key is None or target_key < upper_key
+                )
+                other_ok = any(
+                    version_key(v) >= lower_key
+                    and (upper_key is None or version_key(v) < upper_key)
+                    for v in surviving
+                )
+                if target_ok and not other_ok:
+                    matched = True
+        if matched:
+            consumers.append(str(path.relative_to(root)))
     return consumers
 
 
@@ -159,7 +202,9 @@ def cleanup(root: Path):
             if version not in live_versions:
                 if version_key(version) >= version_key(newest_live):
                     raise ValueError(f"no newer provider replaces virtual/{package}-{version}")
-                consumers = pinned_virtual_consumers(root, package, version)
+                consumers = pinned_virtual_consumers(
+                    root, package, version, surviving_versions=live_versions
+                )
                 if consumers:
                     raise ValueError(
                         f"cannot retire pinned virtual/{package}-{version}: "

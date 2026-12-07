@@ -28,7 +28,11 @@ from source_update_utils import (
     carry_forward_versioned_files,
     inherit_previous_patch_files,
 )
-from flutter_release_spec import FlutterReleaseSpec, SHA
+from flutter_release_spec import (
+    FlutterReleaseSpec,
+    SHA,
+    dart_compatibility_bounds,
+)
 
 def parse_gentoo_version(version: str):
     import re
@@ -780,9 +784,12 @@ def main(argv: list[str] | None = None) -> int:
 
         required_dart_range = release_spec.host_dart_constraint
         required_dart_sdk = release_spec.dart_sdk_version
+        lower_dart, upper_dart = dart_compatibility_bounds(
+            required_dart_sdk, required_dart_range,
+        )
         compat_msg = (
             f"Requires Dart host SDK range: {required_dart_range} "
-            f"(>= {required_dart_sdk}, Engine pinned to: {dart_rev})"
+            f"(>= {lower_dart}, < {upper_dart}, Engine pinned to: {dart_rev})"
         )
 
         if required_dart_range != "0.0.0":
@@ -795,15 +802,16 @@ def main(argv: list[str] | None = None) -> int:
                     ver = m.group(1)
                     if (
                         evaluate_dart_constraint(required_dart_range, ver)
-                        and compare_versions(ver, required_dart_sdk) >= 0
+                        and compare_versions(ver, lower_dart) >= 0
+                        and compare_versions(ver, upper_dart) < 0
                     ):
                         found_compatible = True
                         break
 
             if not found_compatible:
                 logging.error(
-                    "Host Dart SDK requirement %s (>= %s) not satisfied locally.",
-                    required_dart_range, required_dart_sdk,
+                    "Host Dart SDK requirement %s (>= %s, < %s) not satisfied locally.",
+                    required_dart_range, lower_dart, upper_dart,
                 )
                 try:
                     state = dispatch_dart_prerequisite(required_dart_sdk)

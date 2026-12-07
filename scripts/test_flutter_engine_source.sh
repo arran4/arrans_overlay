@@ -98,6 +98,8 @@ if [[ -z ${expected_dart_version} ]]; then
 		expected_dart_version=$(sed -n 's/^FLUTTER_DART_SDK_VERSION="\([^"]*\)"/\1/p' "${matching_flutter_ebuild}" | head -n1)
 	fi
 fi
+expected_engine_rev=$(sed -n 's/^FLUTTER_ENGINE_REV="\([^"]*\)"/\1/p' "${engine_ebuild_path}" | head -n1)
+expected_dart_rev=$(sed -n 's/^SDK_REV="\([^"]*\)"/\1/p' "${engine_ebuild_path}" | head -n1)
 if [[ -n ${DART_VIRTUAL_ATOM:-} ]]; then
 	virtual_atom=${DART_VIRTUAL_ATOM}
 elif [[ -n ${expected_dart_version} ]]; then
@@ -236,10 +238,13 @@ fi
 echo "Network disabled; emerging Flutter Engine offline"
 
 docker exec -i "${gentoo_container}" bash -euxo pipefail -s -- \
-	"${source_atom}" "${engine_version}" "${expected_dart_version}" <<'OFFLINE'
+	"${source_atom}" "${engine_version}" "${expected_dart_version}" \
+	"${expected_engine_rev}" "${expected_dart_rev}" <<'OFFLINE'
 source_atom=$1
 engine_version=$2
 expected_dart_version=$3
+expected_engine_rev=$4
+expected_dart_rev=$5
 source_pf=${source_atom#=dev-libs/}
 source_pf=${source_pf%-r0}
 
@@ -372,6 +377,14 @@ assert_success_signature \
 assert_success_signature \
 	"flutter_tester" \
 	"${linux_x64}/flutter_tester" --help
+if [[ "$(printf '%s\n3.50.0\n' "${engine_version}" | sort -V | head -n1)" == "3.50.0" ]]; then
+	assert_success_signature \
+		"Flutter Engine Version: ${expected_engine_rev}" \
+		"${linux_x64}/flutter_tester" --help
+	assert_success_signature \
+		"Dart Version: ${expected_dart_rev}" \
+		"${linux_x64}/flutter_tester" --help
+fi
 for snapshotter in \
 	"${linux_x64}/gen_snapshot" \
 	"${linux_profile}/gen_snapshot" \

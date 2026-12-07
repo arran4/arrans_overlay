@@ -20,7 +20,7 @@ import json
 import logging
 
 sys.path.insert(0, str(Path(__file__).parent))
-from flutter_release_spec import FlutterReleaseSpec
+from flutter_release_spec import FlutterReleaseSpec, dart_compatibility_bounds
 
 FLUTTER_VERSION = "3.47.2"
 FLUTTER_ENGINE_REV = "a804b261645ef8c13eb3d5c44a5c2fb0340c5539"
@@ -308,18 +308,46 @@ def apply_release_identity(text: str, release: FlutterReleaseSpec) -> str:
 		f'\t~dev-libs/flutter-engine-{release.base_version}',
 		"Flutter Engine dependency atom",
 	)
-	updated, dart_count = re.subn(
-		r'^\t(?:>=)?virtual/dart(?:-[^\s]+)?$',
-		f'\t>=virtual/dart-{release.dart_sdk_version}',
-		text,
+	lower_dart, upper_dart = dart_compatibility_bounds(
+		release.dart_sdk_version, release.host_dart_constraint,
+	)
+	dart_atom_re = re.compile(
+		r'^(\t(?:>=)?virtual/dart(?:-[^\s]+)?(?::=)?(?:\n\t<virtual/dart-[^\s]+)?)$',
 		flags=re.MULTILINE,
 	)
-	if dart_count != 2:
+	rdep_match = re.search(
+		r'^RDEPEND="\n.*?\n"$', text, flags=re.MULTILINE | re.DOTALL,
+	)
+	bdep_match = re.search(
+		r'^BDEPEND="\n.*?\n"$', text, flags=re.MULTILINE | re.DOTALL,
+	)
+	if not rdep_match or not bdep_match:
+		raise ValueError("expected RDEPEND and BDEPEND blocks in Flutter ebuild")
+	rdep_updated, rdep_count = dart_atom_re.subn(
+		f'\t>=virtual/dart-{lower_dart}:=\n\t<virtual/dart-{upper_dart}',
+		rdep_match.group(0),
+	)
+	bdep_updated, bdep_count = dart_atom_re.subn(
+		f'\t>=virtual/dart-{lower_dart}\n\t<virtual/dart-{upper_dart}',
+		bdep_match.group(0),
+	)
+	if rdep_count != 1 or bdep_count != 1:
 		raise ValueError(
-			f"expected 2 virtual/dart atoms in Flutter ebuild, found {dart_count}"
+			f"expected 1 virtual/dart atom in RDEPEND and BDEPEND, "
+			f"found ({rdep_count}, {bdep_count})"
 		)
+	text = (
+		text[:rdep_match.start()] + rdep_updated + text[rdep_match.end():]
+	)
+	bdep_match = re.search(
+		r'^BDEPEND="\n.*?\n"$', text, flags=re.MULTILINE | re.DOTALL,
+	)
+	assert bdep_match is not None
+	text = (
+		text[:bdep_match.start()] + bdep_updated + text[bdep_match.end():]
+	)
 	text = replace_exactly_once(
-		updated,
+		text,
 		r'\$\{DISTDIR\}/flutter-material-fonts-[0-9a-f]+\.zip',
 		f'${{DISTDIR}}/flutter-material-fonts-{release.material_fonts_revision[:8]}.zip',
 		"src_unpack Material fonts distfile",

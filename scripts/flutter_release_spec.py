@@ -14,6 +14,53 @@ VERSION = re.compile(r"\d+\.\d+\.\d+(-r\d+)?\Z")
 BASE_VERSION = re.compile(r"\d+\.\d+\.\d+\Z")
 
 
+def _semver_tuple(version: str) -> tuple[int, int, int]:
+    if not BASE_VERSION.fullmatch(version):
+        raise ValueError(f"invalid semantic version: {version!r}")
+    major, minor, patch = version.split(".")
+    return (int(major), int(minor), int(patch))
+
+
+def dart_compatibility_bounds(
+    dart_sdk_version: str, host_dart_constraint: str,
+) -> tuple[str, str]:
+    """Return Portage inclusive lower and exclusive upper Dart bounds.
+
+    Upstream ``packages/flutter_tools/pubspec.yaml`` limits major upgrades
+    (e.g. ``^3.13.0-0`` -> ``<4.0.0``), while Dart VM kernel/snapshot ABI
+    versions bump per minor release (e.g. 3.13=138, 3.14=141). Bind
+    Portage dependencies to ``[pinned_sdk, min(next_minor, constraint_upper))``.
+    """
+    sdk = _semver_tuple(dart_sdk_version)
+    constraint = host_dart_constraint.strip()
+    if constraint.startswith("^"):
+        base = constraint[1:].split("-", 1)[0]
+        lower = _semver_tuple(base)
+        upper = (lower[0] + 1, 0, 0)
+    else:
+        match = re.fullmatch(
+            r">=\s*(\d+\.\d+\.\d+)(?:-[^\s<]+)?\s+<\s*(\d+\.\d+\.\d+)(?:-[^\s]+)?",
+            constraint,
+        )
+        if not match:
+            raise ValueError(
+                f"unsupported Flutter host Dart constraint: {host_dart_constraint!r}"
+            )
+        lower = _semver_tuple(match.group(1))
+        upper = _semver_tuple(match.group(2))
+
+    if sdk < lower or sdk >= upper:
+        raise ValueError(
+            f"pinned Dart SDK {dart_sdk_version} does not satisfy "
+            f"host constraint {host_dart_constraint!r}"
+        )
+
+    abi_upper = (sdk[0], sdk[1] + 1, 0)
+    effective_upper = min(abi_upper, upper)
+    upper_str = ".".join(str(part) for part in effective_upper)
+    return dart_sdk_version, upper_str
+
+
 @dataclass(frozen=True)
 class FlutterReleaseSpec:
     """Everything which identifies one reviewed Flutter source release."""
@@ -41,6 +88,9 @@ class FlutterReleaseSpec:
             raise ValueError(
                 f"invalid Flutter Dart SDK version: {self.dart_sdk_version!r}"
             )
+        dart_compatibility_bounds(
+            self.dart_sdk_version, self.host_dart_constraint
+        )
         for field in (
             "framework_revision", "engine_revision", "dart_revision",
             "material_fonts_revision", "gradle_wrapper_revision",
