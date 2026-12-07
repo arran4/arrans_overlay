@@ -111,7 +111,11 @@ class DartUpdaterTest(unittest.TestCase):
     @patch.object(updater, "close_superseding_releases")
     @patch.object(updater, "run_cmd")
     def test_pr_creation_boundary_and_body(self, run, close):
-        run.side_effect = lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 0, "M x\n" if cmd[:3] == ["git", "status", "--porcelain"] else "")
+        run.side_effect = lambda cmd, **kwargs: subprocess.CompletedProcess(
+            cmd,
+            1 if cmd[:3] == ["gh", "pr", "checks"] else 0,
+            "M x\n" if cmd[:3] == ["git", "status", "--porcelain"] else "",
+        )
         updater.commit_and_push(
             "branch", "3.13.3-r1", "3.14.0", "revision-14", False,
             ["dev-lang/dart/files/dart-3.14.0-helper.py"],
@@ -125,7 +129,46 @@ class DartUpdaterTest(unittest.TestCase):
         self.assertIn("Version-qualified non-patch FILESDIR carry-forward", body)
         self.assertIn("Inherited immutable patches", body)
         self.assertIn("dart-fix-r1.patch", body)
-        close.assert_called_once()
+        # Newly created PRs must not close older viable PRs before checks pass.
+        close.assert_not_called()
+
+        # Once checks pass, close_superseding_releases runs.
+        run.reset_mock()
+        run.side_effect = lambda cmd, **kwargs: subprocess.CompletedProcess(
+            cmd,
+            0,
+            json.dumps([{"name": "build", "bucket": "pass", "state": "SUCCESS"}])
+            if cmd[:3] == ["gh", "pr", "checks"]
+            else "",
+        )
+        with (
+            patch.object(updater, "get_dart_release", return_value={"version": "3.14.0", "revision": "r"}),
+            patch.object(updater, "check_branch_exists", return_value=True),
+            patch.object(updater, "check_pr_exists", return_value=True),
+            patch.object(updater, "trigger_release_validation") as trig,
+            patch.object(sys, "argv", ["updater"]),
+        ):
+            self.assertEqual(updater.main(), 0)
+        trig.assert_called_once()
+        close.assert_called_once_with("dart-source", "3.14.0")
+
+    @patch.object(updater, "run_cmd")
+    def test_recoverable_validation_dispatch_is_idempotent(self, run):
+        sha = "a" * 40
+        def command(cmd, **kwargs):
+            if cmd[:3] == ["git", "ls-remote", "--heads"]:
+                return subprocess.CompletedProcess(cmd, 0, f"{sha}\trefs/heads/b\n")
+            if cmd[:3] == ["gh", "run", "list"]:
+                wf = cmd[cmd.index("--workflow") + 1]
+                if wf == "dart-source-deps-validation.yaml":
+                    return subprocess.CompletedProcess(cmd, 0, json.dumps([
+                        {"headSha": sha, "status": "completed", "conclusion": "success"},
+                    ]))
+                return subprocess.CompletedProcess(cmd, 0, "[]")
+            return subprocess.CompletedProcess(cmd, 0, "")
+        run.side_effect = command
+        dispatched = updater.trigger_release_validation("b", "3.14.2", force=False)
+        self.assertEqual(dispatched, ["dev-lang-dart-source-test.yaml"])
 
     @patch.object(updater, "run_cmd")
     def test_pr_create_failure_after_push_is_fatal(self, run):
