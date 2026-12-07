@@ -174,12 +174,12 @@ class FlutterUpdaterTest(unittest.TestCase):
             self.assertEqual((staged).read_text(), "staged\n"); self.assertEqual(unstaged.read_text(), "after\n"); self.assertEqual(untracked.read_text(), "untracked\n")
         self.assertFalse(any(p.exists() for p in checkout_targets))
 
-    def test_rejects_older_dart_provider_below_pinned_dart_sdk_version(self):
+    def test_rejects_older_and_next_minor_dart_providers(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             (root / "dev-lang" / "dart").mkdir(parents=True)
             (root / "dev-lang" / "dart" / "dart-3.13.7.ebuild").write_text('EAPI=8\n')
-            spec = self.release_spec("3.50.2")
+            (root / "dev-lang" / "dart" / "dart-3.15.0.ebuild").write_text('EAPI=8\n')
             spec = updater.FlutterReleaseSpec(
                 version="3.50.2",
                 framework_revision="a" * 40,

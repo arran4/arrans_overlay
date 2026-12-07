@@ -22,6 +22,7 @@ class VirtualProviderTest(unittest.TestCase):
         self.provider("dart", "3.13.7")
         path = virtuals.ensure_virtual(self.root, "dart", "3.13.7")
         self.assertIn("~dev-lang/dart-3.13.7", path.read_text())
+        self.assertIn('SLOT="0/${PV}"', path.read_text())
         self.assertNotIn("dart-bin", path.read_text())
         self.assertIsNone(virtuals.ensure_virtual(self.root, "dart", "3.13.7"))
 
@@ -190,6 +191,29 @@ class VirtualProviderTest(unittest.TestCase):
         older.unlink()
         with self.assertRaisesRegex(ValueError, "cannot retire pinned virtual"):
             virtuals.cleanup(self.root)
+
+    def test_cleanup_protects_bounded_consumer_until_compatible_patch_exists(self):
+        old_dart = self.provider("dart", "3.14.2")
+        self.provider("flutter-bin", "3.50.2")
+        consumer = self.provider("flutter", "3.50.2")
+        consumer.write_text(
+            'EAPI=8\nKEYWORDS="~amd64"\n'
+            'RDEPEND="\n\t>=virtual/dart-3.14.2:=\n\t<virtual/dart-3.15.0\n"\n'
+        )
+        virtuals.prepare(self.root)
+        # Moving to 3.15.0 without 3.14.x would break flutter-3.50.2's upper bound.
+        self.provider("dart", "3.15.0")
+        old_dart.unlink()
+        with self.assertRaisesRegex(ValueError, "cannot retire pinned virtual/dart-3.14.2"):
+            virtuals.cleanup(self.root)
+
+        # Adding a compatible same-minor patch lets 3.14.2 retire safely.
+        self.provider("dart-bin", "3.14.3")
+        virtuals.cleanup(self.root)
+        self.assertEqual(
+            sorted(p.name for p in (self.root / "virtual/dart").glob("*.ebuild")),
+            ["dart-3.14.3.ebuild", "dart-3.15.0.ebuild"],
+        )
 
     def test_cleanup_refuses_missing_replacement(self):
         self.provider("dart", "3.13.3")

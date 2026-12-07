@@ -111,7 +111,12 @@ class FlutterReleasePipelineTest(unittest.TestCase):
             self.assertIn('FLUTTER_DART_SDK_VERSION="3.13.7"', flutter_text)
             self.assertIn('FLUTTER_RELEASE_DATE="2026-10-23T19:02:25.384067Z"', flutter_text)
             self.assertIn('~dev-libs/flutter-engine-3.47.8', flutter_text)
-            self.assertEqual(flutter_text.count('\t>=virtual/dart-3.13.7\n'), 2)
+            self.assertEqual(
+                flutter_text.count('\t>=virtual/dart-3.13.7:=\n\t<virtual/dart-3.14.0\n'), 1,
+            )
+            self.assertEqual(
+                flutter_text.count('\t>=virtual/dart-3.13.7\n\t<virtual/dart-3.14.0\n'), 1,
+            )
             self.assertNotIn('\tvirtual/dart\n', flutter_text)
             self.assertIn('"dartSdkVersion": "${FLUTTER_DART_SDK_VERSION}"', flutter_text)
             self.assertIn('"frameworkCommitDate": "${FLUTTER_FRAMEWORK_COMMIT_DATE}"', flutter_text)
@@ -126,13 +131,29 @@ class FlutterReleasePipelineTest(unittest.TestCase):
                           engine_ebuild.read_text())
             self.assertIn(f'SDK_REV="{spec.dart_revision}"',
                           engine_ebuild.read_text())
-            self.assertIn('\t>=virtual/dart-3.13.7\n', engine_ebuild.read_text())
+            self.assertIn(
+                '\t>=virtual/dart-3.13.7\n\t<virtual/dart-3.14.0\n',
+                engine_ebuild.read_text(),
+            )
             self.assertNotIn('\tvirtual/dart\n', engine_ebuild.read_text())
 
             pin_check.validate_generated_ebuilds(
                 flutter_ebuild, spec.version, spec.framework_revision,
                 spec.engine_revision, spec.dart_revision, spec.dart_sdk_version,
             )
+
+    def test_dart_compatibility_bounds(self):
+        from flutter_release_spec import dart_compatibility_bounds
+        self.assertEqual(
+            dart_compatibility_bounds("3.14.2", "^3.13.0-0"),
+            ("3.14.2", "3.15.0"),
+        )
+        self.assertEqual(
+            dart_compatibility_bounds("3.14.2", ">=3.14.0-0 <3.14.9"),
+            ("3.14.2", "3.14.9"),
+        )
+        with self.assertRaises(ValueError):
+            dart_compatibility_bounds("3.13.7", "^3.14.0-0")
 
     def test_selected_generator_release_restores_all_globals(self):
         orig = (

@@ -169,6 +169,11 @@ def validate_generated_ebuilds(
     base_version = version.split("-r")[0]
     if f"\t~dev-libs/flutter-engine-{base_version}" not in flutter_text:
         raise ValueError("Flutter ebuild has a stale Flutter Engine dependency")
+    if f"\t>=virtual/dart-{dart_sdk_version}" in flutter_text:
+        if not re.search(rf"^\t<virtual/dart-\d+\.\d+\.\d+$", flutter_text, re.MULTILINE):
+            raise ValueError(
+                "Flutter ebuild has >=virtual/dart without exclusive upper bound"
+            )
     if '"dartSdkVersion": "${FLUTTER_DART_SDK_VERSION}"' not in flutter_text:
         raise ValueError("Flutter ebuild does not use the generated Dart SDK version")
     if '"frameworkCommitDate": "${FLUTTER_FRAMEWORK_COMMIT_DATE}"' not in flutter_text:

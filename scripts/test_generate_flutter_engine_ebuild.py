@@ -371,6 +371,25 @@ class ReviewedExclusionTest(unittest.TestCase):
             updated,
         )
 
+    def test_engine_version_exports_for_350_and_idempotent(self):
+        sample = (
+            "src_configure() {\n"
+            "\ttc-export AR CC CXX NM RANLIB READELF STRIP\n\n"
+            "\tpython3 flutter/tools/gn\n"
+            "}\n"
+        )
+        self.assertEqual(
+            generator.install_engine_version_exports(sample, "3.47.8"),
+            sample,
+        )
+        updated = generator.install_engine_version_exports(sample, "3.50.2")
+        self.assertIn('export FLUTTER_ENGINE_VERSION="${FLUTTER_ENGINE_REV}"', updated)
+        self.assertIn('export DART_VERSION="${SDK_REV}"', updated)
+        self.assertEqual(
+            generator.install_engine_version_exports(updated, "3.50.2"),
+            updated,
+        )
+
     def test_unchanged_reviewed_git_exclusion_succeeds(self):
         dependency = {
             "url": (

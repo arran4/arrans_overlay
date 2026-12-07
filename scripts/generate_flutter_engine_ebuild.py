@@ -20,7 +20,10 @@ import tempfile
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).parent))
-from flutter_release_spec import FlutterReleaseSpec
+from flutter_release_spec import (
+    FlutterReleaseSpec,
+    dart_compatibility_bounds,
+)
 
 
 FLUTTER_VERSION = "3.47.2"
@@ -1345,9 +1348,12 @@ def apply_release_identity(text: str, release: FlutterReleaseSpec) -> str:
             "expected one Flutter Engine revision outside generated DEPS, "
             f"found {count}"
         )
+    lower_dart, upper_dart = dart_compatibility_bounds(
+        release.dart_sdk_version, release.host_dart_constraint
+    )
     replacement, dart_count = re.subn(
-        r'^\t(?:>=)?virtual/dart(?:-[^\s]+)?$',
-        f'\t>=virtual/dart-{release.dart_sdk_version}',
+        r'^\t(?:>=)?virtual/dart(?:-[^\s]+)?(?:\n\t<virtual/dart-[^\s]+)?$',
+        f'\t>=virtual/dart-{lower_dart}\n\t<virtual/dart-{upper_dart}',
         replacement,
         flags=re.MULTILINE,
     )
@@ -1437,6 +1443,31 @@ def install_optional_const_finder(
     return ebuild.replace(target, replacement, 1)
 
 
+def install_engine_version_exports(
+    ebuild: str, flutter_version: str | None = None
+) -> str:
+    """Export Engine, Skia, and Dart revisions before gn."""
+    version = FLUTTER_VERSION if flutter_version is None else flutter_version
+    if not reviewed_flutter_350_release(version):
+        return ebuild
+    marker = 'export FLUTTER_ENGINE_VERSION="${FLUTTER_ENGINE_REV}"'
+    if marker in ebuild:
+        return ebuild
+    anchor = (
+        "src_configure() {\n"
+        "\ttc-export AR CC CXX NM RANLIB READELF STRIP\n"
+    )
+    if anchor not in ebuild:
+        return ebuild
+    exports = (
+        '\texport FLUTTER_ENGINE_VERSION="${FLUTTER_ENGINE_REV}"\n'
+        '\texport FLUTTER_CONTENT_HASH="${FLUTTER_ENGINE_REV}"\n'
+        '\texport SKIA_VERSION="${SKIA_REV}"\n'
+        '\texport DART_VERSION="${SDK_REV}"\n'
+    )
+    return ebuild.replace(anchor, anchor + exports, 1)
+
+
 def update_ebuild(
     generated: str, check: bool, release: FlutterReleaseSpec | None = None,
 ) -> int:
@@ -1461,9 +1492,11 @@ def update_ebuild(
     if release is not None:
         replacement = apply_release_identity(replacement, release)
     replacement = install_gitiles_shaderc_unpack(replacement, generated)
-    replacement = install_optional_const_finder(
-        replacement, release.version if release is not None else FLUTTER_VERSION
+    target_version = (
+        release.version if release is not None else FLUTTER_VERSION
     )
+    replacement = install_optional_const_finder(replacement, target_version)
+    replacement = install_engine_version_exports(replacement, target_version)
     if replacement == existing:
         return 0
     if check:
