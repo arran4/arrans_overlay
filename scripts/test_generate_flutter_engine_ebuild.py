@@ -349,6 +349,28 @@ class ReviewedExclusionTest(unittest.TestCase):
             basic,
         )
 
+    def test_optional_const_finder_install_for_350_and_idempotent(self):
+        sample = (
+            "\tdoins out/host_debug/icudtl.dat\n"
+            "\tdoins out/host_debug/gen/const_finder.dart.snapshot\n"
+            "\tdoins out/host_debug/gen/flutter/lib/snapshot/isolate_snapshot.bin\n"
+        )
+        self.assertEqual(
+            generator.install_optional_const_finder(sample, "3.47.8"),
+            sample,
+        )
+        updated = generator.install_optional_const_finder(sample, "3.50.2")
+        self.assertIn(
+            "\tif [[ -f flutter/tools/const_finder/BUILD.gn ]]; then\n"
+            "\t\tdoins out/host_debug/gen/const_finder.dart.snapshot\n"
+            "\tfi\n",
+            updated,
+        )
+        self.assertEqual(
+            generator.install_optional_const_finder(updated, "3.50.2"),
+            updated,
+        )
+
     def test_unchanged_reviewed_git_exclusion_succeeds(self):
         dependency = {
             "url": (
