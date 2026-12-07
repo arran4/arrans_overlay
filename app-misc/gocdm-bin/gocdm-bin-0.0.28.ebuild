@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: c8418404ea47fabad55d2956a02dc5759d538fd6
+#   commit: 25f40124267d93b44ab49b29586c6b1f4676f8c0
 #   workflow: .github/workflows/app-misc-gocdm-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -10,9 +10,9 @@ HOMEPAGE=""
 HOMEPAGE+="https://github.com/arran4/gocdm"
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/arran4/gocdm/releases/download/v0.0.26/gocdm_0.0.26_linux_amd64.tar.gz "
+SRC_URI+="https://github.com/arran4/gocdm/releases/download/v0.0.28/gocdm_0.0.28_linux_amd64.tar.gz "
 SRC_URI+=" -> ${P}-gocdm_${PV}_linux_amd64.tar.gz  )   arm64? (   "
-SRC_URI+="https://github.com/arran4/gocdm/releases/download/v0.0.26/gocdm_0.0.26_linux_arm64.tar.gz "
+SRC_URI+="https://github.com/arran4/gocdm/releases/download/v0.0.28/gocdm_0.0.28_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-gocdm_${PV}_linux_arm64.tar.gz  )  "
 LICENSE=""
 LICENSE+="GNU General Public License v2.0"
