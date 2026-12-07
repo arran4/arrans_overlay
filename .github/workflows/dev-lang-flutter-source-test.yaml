@@ -81,12 +81,8 @@ jobs:
           restore-keys: |
             flutter-binpkgs-v2-${{
             hashFiles('virtual/dart/**', 'dev-lang/dart/**', 'dev-libs/flutter-engine/**') }}-
-            flutter-binpkgs-v1-${{
-            hashFiles('virtual/dart/**', 'dev-lang/dart/**', 'dev-libs/flutter-engine/**') }}
             flutter-engine-binpkgs-v2-${{
             hashFiles('virtual/dart/**', 'dev-lang/dart/**') }}-
-            flutter-engine-binpkgs-v1-${{
-            hashFiles('virtual/dart/**', 'dev-lang/dart/**') }}
             dart-source-binpkgs-v1-${{
             hashFiles('dev-lang/dart/**', 'dev-lang/dart-bootstrap-bin/**', 'virtual/dart/**') }}-
             flutter-binpkgs-v2-
