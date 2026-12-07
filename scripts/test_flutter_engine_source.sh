@@ -304,7 +304,10 @@ test -x "${linux_x64}/font-subset"
 test -f "${linux_x64}/libflutter_linux_gtk.so"
 test -f "${linux_x64}/libtessellator.so"
 test -f "${linux_x64}/icudtl.dat"
-test -f "${linux_x64}/const_finder.dart.snapshot"
+# Flutter 3.50+ removed engine/src/flutter/tools/const_finder upstream.
+if [[ "$(printf '%s\n3.50.0\n' "${engine_version}" | sort -V | head -n1)" != "3.50.0" ]]; then
+	test -f "${linux_x64}/const_finder.dart.snapshot"
+fi
 test -f "${linux_x64}/isolate_snapshot.bin"
 test -f "${linux_x64}/vm_isolate_snapshot.bin"
 test -f "${linux_x64}/flutter_linux/flutter_linux.h"

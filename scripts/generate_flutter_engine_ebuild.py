@@ -1416,6 +1416,26 @@ def install_gitiles_shaderc_unpack(ebuild: str, generated: str) -> str:
     return result
 
 
+def install_optional_const_finder(
+    ebuild: str, flutter_version: str | None = None
+) -> str:
+    """Guard const_finder.dart.snapshot install for Flutter 3.50+ releases."""
+    version = FLUTTER_VERSION if flutter_version is None else flutter_version
+    if not reviewed_flutter_350_release(version):
+        return ebuild
+    guard = "if [[ -f flutter/tools/const_finder/BUILD.gn ]]; then"
+    if guard in ebuild:
+        return ebuild
+    target = "\tdoins out/host_debug/gen/const_finder.dart.snapshot\n"
+    if target not in ebuild:
+        return ebuild
+    replacement = (
+        f"\t{guard}\n"
+        "\t\tdoins out/host_debug/gen/const_finder.dart.snapshot\n"
+        "\tfi\n"
+    )
+    return ebuild.replace(target, replacement, 1)
+
 
 def update_ebuild(
     generated: str, check: bool, release: FlutterReleaseSpec | None = None,
@@ -1441,6 +1461,9 @@ def update_ebuild(
     if release is not None:
         replacement = apply_release_identity(replacement, release)
     replacement = install_gitiles_shaderc_unpack(replacement, generated)
+    replacement = install_optional_const_finder(
+        replacement, release.version if release is not None else FLUTTER_VERSION
+    )
     if replacement == existing:
         return 0
     if check:
