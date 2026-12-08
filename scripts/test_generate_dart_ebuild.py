@@ -316,6 +316,44 @@ class GeneratedRepresentationTest(unittest.TestCase):
             ebuild,
         )
 
+    def test_chromium_icu_mirror_uses_collision_free_distfile_and_repo_var(self):
+        dep = (
+            "https://chromium.googlesource.com/chromium/deps/icu.git"
+            "@d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738"
+        )
+        source = generator.git_source("sdk/third_party/icu", dep)
+        self.assertEqual(
+            source.repository,
+            "https://github.com/chromium-full-mirror/chromium_deps_icu",
+        )
+        self.assertEqual(source.filename, "dart-dep-chromium-icu-d578f2e8.tar.gz")
+        self.assertEqual(source.unpacked_source(), "chromium_deps_icu-${ICU_REV}")
+        namespace = {
+            "vars": {
+                "sdk_tag": generator.BOOTSTRAP_SDK_TAG,
+            },
+            "deps": {
+                "sdk/third_party/icu": dep,
+            },
+        }
+        with (
+            mock.patch.object(generator, "load_deps", return_value=namespace),
+            mock.patch.object(generator, "REVIEWED_EXCLUSIONS", {}),
+        ):
+            rendered = generator.render(Path("unused"))
+        self.assertIn(
+            'ICU_GIT="https://github.com/chromium-full-mirror/chromium_deps_icu"',
+            rendered,
+        )
+        self.assertIn(
+            '\t"chromium_deps_icu-${ICU_REV}|third_party/icu"',
+            rendered,
+        )
+        self.assertIn("\t${ICU_GIT}/archive/${ICU_REV}.tar.gz\n", rendered)
+        self.assertIn("\t\t-> dart-dep-chromium-icu-d578f2e8.tar.gz", rendered)
+        for line in rendered.splitlines():
+            self.assertLessEqual(len(line.expandtabs(4)), 80, line)
+
     def test_rendering_and_rewriting_are_byte_stable(self):
         first = self.render_fixture()
         second = self.render_fixture()
