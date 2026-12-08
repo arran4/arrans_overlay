@@ -1,0 +1,146 @@
+--- a/flutter/shell/platform/linux/fl_opengl_manager.cc
++++ b/flutter/shell/platform/linux/fl_opengl_manager.cc
+@@ -4,7 +4,10 @@
+ 
+ #include <epoxy/egl.h>
+ #include <epoxy/gl.h>
++#include <gdk/gdk.h>
++#ifdef GDK_WINDOWING_WAYLAND
+ #include <gdk/gdkwayland.h>
++#endif
+ #ifdef GDK_WINDOWING_X11
+ #include <gdk/gdkx.h>
+ #endif
+@@ -48,16 +51,20 @@
+ 
+ static void fl_opengl_manager_init(FlOpenGLManager* self) {
+   GdkDisplay* display = gdk_display_get_default();
++#ifdef GDK_WINDOWING_WAYLAND
+   if (GDK_IS_WAYLAND_DISPLAY(display)) {
+     self->display = eglGetPlatformDisplayEXT(
+         EGL_PLATFORM_WAYLAND_EXT, gdk_wayland_display_get_wl_display(display),
+         NULL);
++  } else
++#endif
+ #ifdef GDK_WINDOWING_X11
+-  } else if (GDK_IS_X11_DISPLAY(display)) {
++  if (GDK_IS_X11_DISPLAY(display)) {
+     self->display = eglGetPlatformDisplayEXT(
+         EGL_PLATFORM_X11_EXT, gdk_x11_display_get_xdisplay(display), NULL);
++  } else
+ #endif
+-  } else {
++  {
+     g_critical("Unsupported GDK backend, unable to get EGL display");
+   }
+ 
+--- a/flutter/shell/platform/linux/fl_view.cc
++++ b/flutter/shell/platform/linux/fl_view.cc
+@@ -5,7 +5,9 @@
+ #include "flutter/shell/platform/linux/public/flutter_linux/fl_view.h"
+ 
+ #include <atk/atk.h>
++#ifdef GDK_WINDOWING_WAYLAND
+ #include <gdk/gdkwayland.h>
++#endif
+ #include <gtk/gtk-a11y.h>
+ 
+ #include <cstring>
+@@ -702,10 +704,13 @@
+       break;
+     case kOpenGL:
+     default:
++#ifdef GDK_WINDOWING_WAYLAND
+       if (GDK_IS_WAYLAND_DISPLAY(gtk_widget_get_display(GTK_WIDGET(self)))) {
+         self->renderer = FL_VIEW_RENDERER(fl_view_renderer_subsurface_new(
+             self->engine, self->sized_to_content));
+-      } else {
++      } else
++#endif
++      {
+         self->renderer = FL_VIEW_RENDERER(
+             fl_view_renderer_opengl_new(self->engine, self->sized_to_content));
+       }
+--- a/flutter/shell/platform/linux/fl_view_renderer_subsurface.cc
++++ b/flutter/shell/platform/linux/fl_view_renderer_subsurface.cc
+@@ -5,7 +5,10 @@
+ #include "flutter/shell/platform/linux/fl_view_renderer_subsurface.h"
+ 
+ #include <epoxy/gl.h>
++#ifdef GDK_WINDOWING_WAYLAND
+ #include <gdk/gdkwayland.h>
++#endif
++#include <wayland-client.h>
+ 
+ #include "flutter/shell/platform/linux/fl_compositor_opengl.h"
+ #include "flutter/shell/platform/linux/fl_engine_private.h"
+@@ -110,11 +113,15 @@
+ // Gets the Wayland surface of the window this widget is inside, or nullptr if
+ // it doesn't have one.
+ static struct wl_surface* get_parent_surface(GtkWidget* widget) {
++#ifdef GDK_WINDOWING_WAYLAND
+   GdkWindow* window = gtk_widget_get_window(gtk_widget_get_toplevel(widget));
+   if (window == nullptr || !GDK_IS_WAYLAND_WINDOW(window)) {
+     return nullptr;
+   }
+   return gdk_wayland_window_get_wl_surface(window);
++#else
++  return nullptr;
++#endif
+ }
+ 
+ // Gets the Wayland object ID of @surface, or zero if it doesn't exist.
+@@ -313,11 +320,16 @@
+ 
+   GTK_WIDGET_CLASS(fl_view_renderer_subsurface_parent_class)->realize(widget);
+ 
++#ifdef GDK_WINDOWING_WAYLAND
+   GdkDisplay* gdk_display = gtk_widget_get_display(widget);
+   if (!GDK_IS_WAYLAND_DISPLAY(gdk_display)) {
+     g_warning("FlViewRendererSubsurface requires a Wayland display");
+     return;
+   }
++#else
++  g_warning("FlViewRendererSubsurface requires a Wayland display");
++  return;
++#endif
+ 
+   // The subsurface's EGL context shares resources with the engine, so the
+   // engine's frame texture is accessed directly without using EGLImage.
+--- a/flutter/shell/platform/linux/fl_wayland_display.cc
++++ b/flutter/shell/platform/linux/fl_wayland_display.cc
+@@ -4,12 +4,16 @@
+ 
+ #include "flutter/shell/platform/linux/fl_wayland_display.h"
+ 
++#ifdef GDK_WINDOWING_WAYLAND
+ #include <gdk/gdkwayland.h>
++#endif
+ #include <wayland-client.h>
+ 
++#ifdef GDK_WINDOWING_WAYLAND
+ // Key used to attach the #FlWaylandDisplay to the #GdkDisplay it was created
+ // for, so the Wayland globals are only bound once per display.
+ static const char* kWaylandDisplayKey = "fl-wayland-display";
++#endif
+ 
+ struct _FlWaylandDisplay {
+   GObject parent_instance;
+@@ -87,6 +91,7 @@
+ }
+ 
+ FlWaylandDisplay* fl_wayland_display_get_for_display(GdkDisplay* gdk_display) {
++#ifdef GDK_WINDOWING_WAYLAND
+   g_return_val_if_fail(GDK_IS_WAYLAND_DISPLAY(gdk_display), nullptr);
+ 
+   FlWaylandDisplay* self = FL_WAYLAND_DISPLAY(
+@@ -107,6 +112,9 @@
+                          g_object_unref);
+ 
+   return self;
++#else
++  return nullptr;
++#endif
+ }
+ 
+ FlSubsurface* fl_wayland_display_create_subsurface(
