@@ -21,7 +21,12 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from generate_dart_ebuild import bootstrap_for_version
+from generate_dart_ebuild import (
+    REVIEWED_BOOTSTRAPS,
+    bootstrap_for_version,
+    bootstrap_slot_and_entry,
+    load_deps,
+)
 
 from source_update_utils import (
     carry_forward_versioned_files,
@@ -52,7 +57,28 @@ sys.path.insert(0, str(Path(__file__).parent))
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
 DART_VERSION_URL = "https://storage.googleapis.com/dart-archive/channels/stable/release/latest/VERSION"
+DART_DEPS_URL_TEMPLATE = "https://raw.githubusercontent.com/dart-lang/sdk/{version}/DEPS"
+DART_VALIDATION_WORKFLOWS = (
+    "dart-source-deps-validation.yaml",
+    "dev-lang-dart-source-test.yaml",
+)
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def fetch_upstream_dart_sdk_tag(version: str) -> str | None:
+    """Fetch upstream DEPS for ``version`` and extract vars['sdk_tag']."""
+    base_version = version.split("-r")[0]
+    url = DART_DEPS_URL_TEMPLATE.format(version=base_version)
+    with tempfile.TemporaryDirectory(prefix="dart-deps-tag-") as tmpdir:
+        deps_path = Path(tmpdir) / "DEPS"
+        with urllib.request.urlopen(url, timeout=60) as response:
+            deps_path.write_bytes(response.read())
+        namespace = load_deps(deps_path)
+    variables = namespace.get("vars")
+    if not isinstance(variables, dict):
+        return None
+    sdk_tag = variables.get("sdk_tag")
+    return sdk_tag if isinstance(sdk_tag, str) else None
 
 def run_cmd(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
     logging.info(f"Running: {' '.join(cmd)}")
@@ -226,14 +252,20 @@ def create_dart_ebuild(version: str, work_root, refresh: bool = False):
 
     return existing_ebuild, new_ebuild_path
 
-def ensure_bootstrap_ebuild(version: str, work_root: Path) -> Path:
+def ensure_bootstrap_ebuild(
+    version: str,
+    work_root: Path,
+    sdk_tag: str | None = None,
+) -> Path:
     """Package the exact upstream bootstrap seed reviewed for this Dart SDK.
 
-    A new stable minor release requires an explicit reviewed bootstrap mapping;
-    never silently substitute an older SDK or invent a compatible compiler.
+    A new stable minor release requires an explicit reviewed bootstrap mapping
+    (either by minor series or exact reused upstream ``sdk_tag``); never
+    silently substitute an older SDK or invent a compatible compiler.
     """
-    tag, gentoo_pv, upstream_version, channel = bootstrap_for_version(version)
-    slot = ".".join(version.split(".")[:2])
+    slot, (tag, gentoo_pv, upstream_version, channel) = (
+        bootstrap_slot_and_entry(version, sdk_tag)
+    )
     directory = work_root / "dev-lang" / "dart-bootstrap-bin"
     original = directory / "dart-bootstrap-bin-3.13.0_beta103_p1.ebuild"
     target = directory / f"dart-bootstrap-bin-{gentoo_pv}.ebuild"
@@ -282,7 +314,7 @@ def trigger_release_validation(
     )
 
 
-def commit_and_push(branch_name: str, old_version: str, version: str, ref: str, dry_run: bool, carried_files: list[str] | None = None, inherited_patches: list[str] | None = None, refresh: bool = False) -> bool:
+def commit_and_push(branch_name: str, old_version: str, version: str, ref: str, dry_run: bool, carried_files: list[str] | None = None, inherited_patches: list[str] | None = None, refresh: bool = False, sdk_tag: str | None = None) -> bool:
     if dry_run:
         logging.info("Dry run: Skipping git add, commit, branch checkout, push, and PR creation.")
         return False
@@ -318,7 +350,7 @@ def commit_and_push(branch_name: str, old_version: str, version: str, ref: str, 
         f"**Authoritative Revision:** {ref}\n"
         f"**Host-Dart compatibility/prerequisite:** Independent Dart stable update; no Flutter prerequisite.\n"
         f"**Virtual-provider decision:** Exact-version virtual is generated using only packaged, matching source/binary providers; compatibility is never invented.\n"
-        f"**Reviewed bootstrap seed:** {bootstrap_for_version(version)[2]} (build-only compiler).\n"
+        f"**Reviewed bootstrap seed:** {bootstrap_for_version(version, sdk_tag)[2]} (build-only compiler).\n"
         f"**Manifest Generation:** Completed successfully.\n"
         f"**Dependency review result:** Needs human review.\n"
         f"**Version-qualified non-patch FILESDIR carry-forward:** {carried_summary}\n"
@@ -345,7 +377,9 @@ def commit_and_push(branch_name: str, old_version: str, version: str, ref: str, 
                 "--base", "main"
             ])
             logging.info("PR created successfully.")
-        if pr_checks_all_passed(run_cmd, branch_name):
+        if pr_checks_all_passed(
+            run_cmd, branch_name, required_workflows=DART_VALIDATION_WORKFLOWS,
+        ):
             close_superseding_releases("dart-source", version)
     except (subprocess.CalledProcessError, FileNotFoundError):
         logging.error("Failed to create or refresh PR using gh CLI.")
@@ -421,7 +455,9 @@ def main() -> int:
             logging.info(f"Open PR for {branch_name} already exists.")
             if not args.dry_run:
                 trigger_release_validation(branch_name, version, orig_root, force=False)
-                if pr_checks_all_passed(run_cmd, branch_name):
+                if pr_checks_all_passed(
+                    run_cmd, branch_name, required_workflows=DART_VALIDATION_WORKFLOWS,
+                ):
                     close_superseding_releases("dart-source", version)
             return 0
         if args.refresh and not pr_exists:
@@ -443,6 +479,14 @@ def main() -> int:
         if check_superseding_release("dart-source", version):
             return 0
 
+        minor = ".".join(version.split(".")[:2])
+        sdk_tag = (
+            None
+            if minor in REVIEWED_BOOTSTRAPS
+            else fetch_upstream_dart_sdk_tag(version)
+        )
+        bootstrap_slot_and_entry(version, sdk_tag)
+
         if not args.dry_run and args.refresh:
             run_cmd(["git", "fetch", "origin", branch_name])
             run_cmd(["git", "checkout", "-B", branch_name, f"origin/{branch_name}"])
@@ -450,7 +494,7 @@ def main() -> int:
             run_cmd(["git", "checkout", "-b", branch_name])
 
         # Prepare the exact reviewed build-only bootstrap before source generation.
-        ensure_bootstrap_ebuild(version, work_root)
+        ensure_bootstrap_ebuild(version, work_root, sdk_tag)
 
         # Create main ebuild
         previous_ebuild, new_ebuild_path = create_dart_ebuild(version, work_root, args.refresh)
@@ -522,6 +566,7 @@ def main() -> int:
             carried_files,
             inherited_patches,
             args.refresh,
+            sdk_tag=sdk_tag,
         )
         if pr_updated:
             trigger_release_validation(branch_name, version, orig_root, force=True)

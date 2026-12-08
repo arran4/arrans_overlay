@@ -132,15 +132,22 @@ class DartUpdaterTest(unittest.TestCase):
         # Newly created PRs must not close older viable PRs before checks pass.
         close.assert_not_called()
 
-        # Once checks pass, close_superseding_releases runs.
+        # Once all required workflows + checks pass on head SHA, close runs.
         run.reset_mock()
-        run.side_effect = lambda cmd, **kwargs: subprocess.CompletedProcess(
-            cmd,
-            0,
-            json.dumps([{"name": "build", "bucket": "pass", "state": "SUCCESS"}])
-            if cmd[:3] == ["gh", "pr", "checks"]
-            else "",
-        )
+        sha = "f" * 40
+        def passing_cmd(cmd, **kwargs):
+            if cmd[:3] == ["git", "ls-remote", "--heads"]:
+                return subprocess.CompletedProcess(cmd, 0, f"{sha}\trefs/heads/auto-update-dart-source-3.14.0\n")
+            if cmd[:3] == ["gh", "run", "list"]:
+                return subprocess.CompletedProcess(cmd, 0, json.dumps([
+                    {"headSha": sha, "status": "completed", "conclusion": "success"},
+                ]))
+            if cmd[:3] == ["gh", "pr", "checks"]:
+                return subprocess.CompletedProcess(cmd, 0, json.dumps([
+                    {"name": "build", "bucket": "pass", "state": "SUCCESS"},
+                ]))
+            return subprocess.CompletedProcess(cmd, 0, "")
+        run.side_effect = passing_cmd
         with (
             patch.object(updater, "get_dart_release", return_value={"version": "3.14.0", "revision": "r"}),
             patch.object(updater, "check_branch_exists", return_value=True),
@@ -225,6 +232,113 @@ class DartUpdaterTest(unittest.TestCase):
             self.assertEqual(unstaged.read_text(), "after\n")
             self.assertEqual(untracked.read_text(), "untracked\n")
         self.assertFalse(checkout_target.exists())
+
+    def test_hypothetical_minor_reuses_reviewed_bootstrap_end_to_end(self):
+        real_root = Path(__file__).resolve().parents[1]
+        seed_314 = "version:3.14.0-226.0.dev"
+        devtools_rev = "b" * 40
+        binaryen_rev = "a" * 40
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self.make_repo(root)
+            (root / "scripts").mkdir()
+            for helper in ("generate_dart_ebuild.py", "source_mirrors.py"):
+                (root / "scripts" / helper).write_text(
+                    (real_root / "scripts" / helper).read_text()
+                )
+            # Replace placeholder ebuild with realistic BDEPEND + src_prepare + generated markers.
+            (root / "dev-lang/dart/dart-3.13.3.ebuild").write_text(
+                'EAPI=8\nKEYWORDS="~amd64"\n'
+                "# BEGIN GENERATED DART DEPS\n"
+                "# old\n"
+                "# END GENERATED DART DEPS\n"
+                'BDEPEND="\n'
+                '\t=dev-lang/dart-bootstrap-bin-3.13.0_beta103_p1-r0:3.13\n"\n'
+                'src_prepare() {\n'
+                '\tln -s "/opt/dart-bootstrap-3.13.0-103.1.beta" \\\n'
+                '\t\ttools/sdks/dart-sdk || die\n'
+                '}\n'
+            )
+
+            deps_fixture_dir = root / "sdk_fixture"
+            deps_fixture_dir.mkdir()
+            (deps_fixture_dir / "DEPS").write_text(
+                "vars = {\n"
+                f"    'sdk_tag': '{seed_314}',\n"
+                f"    'devtools_rev': '{devtools_rev}',\n"
+                "}\n"
+                "deps = {\n"
+                "    'sdk/tools/sdks/dart-sdk': {\n"
+                "        'dep_type': 'cipd',\n"
+                "        'packages': [{'package': 'dart/dart-sdk/${{platform}}', "
+                f"'version': '{seed_314}'"
+                "}],\n"
+                "    },\n"
+                "    'sdk/third_party/devtools': {\n"
+                "        'dep_type': 'cipd',\n"
+                "        'packages': [{'package': 'dart/third_party/flutter/devtools', "
+                f"'version': 'git_revision:{devtools_rev}'"
+                "}],\n"
+                "    },\n"
+                "    'sdk/third_party/binaryen/src': "
+                "'https://chromium.googlesource.com/external/github.com/WebAssembly/binaryen@"
+                f"{binaryen_rev}',\n"
+                "}\n"
+            )
+
+            orig_run = subprocess.run
+            observed = []
+
+            def command(cmd, **kwargs):
+                joined = " ".join(str(x) for x in cmd)
+                if "generate_dart_ebuild.py" in joined:
+                    real_cmd = [
+                        str(cmd[0]),
+                        str(root / "scripts" / "generate_dart_ebuild.py"),
+                        *cmd[2:],
+                        "--sdk-tree",
+                        str(deps_fixture_dir),
+                    ]
+                    res = orig_run(real_cmd, check=True, text=True, capture_output=True)
+                    ebuild_path = Path(cmd[cmd.index("--ebuild") + 1])
+                    observed.append((ebuild_path.read_text(), (ebuild_path.parents[1] / "dart-bootstrap-bin" / "dart-bootstrap-bin-3.14.0_alpha226.ebuild").read_text(), (ebuild_path.parents[2] / "virtual" / "dart" / "dart-3.15.0.ebuild").read_text() if (ebuild_path.parents[2] / "virtual" / "dart" / "dart-3.15.0.ebuild").exists() else ""))
+                    return res
+                if "verify_manifest.py" in joined:
+                    for directory in map(Path, cmd[2:]):
+                        (directory / "Manifest").write_text("DIST fixture 1 BLAKE2B dead SHA512 beef\n")
+                    return subprocess.CompletedProcess(cmd, 0, "")
+                return subprocess.CompletedProcess(cmd, 0, "")
+
+            with (
+                patch.object(updater, "REPO_ROOT", root),
+                patch.object(updater, "get_dart_release", return_value={"version": "3.15.0", "revision": "r" * 40}),
+                patch.object(updater, "fetch_upstream_dart_sdk_tag", return_value=seed_314),
+                patch.object(updater, "check_branch_exists", return_value=False),
+                patch.object(updater, "check_pr_exists", return_value=False),
+                patch.object(updater, "check_superseding_release", return_value=False),
+                patch.object(updater, "run_cmd", side_effect=command),
+                patch.object(sys, "argv", ["updater", "--dry-run"]),
+            ):
+                self.assertEqual(updater.main(), 0)
+
+            self.assertEqual(len(observed), 2)
+            ebuild_text, bootstrap_text, _ = observed[1]
+            self.assertIn("=dev-lang/dart-bootstrap-bin-3.14.0_alpha226-r0:3.14", ebuild_text)
+            self.assertIn('"/opt/dart-bootstrap-3.14.0-226.0.dev"', ebuild_text)
+            self.assertIn(devtools_rev, ebuild_text)
+            self.assertIn('SLOT="3.14"', bootstrap_text)
+
+            # Unreviewed seed on hypothetical 3.15.0 must fail closed.
+            with (
+                patch.object(updater, "REPO_ROOT", root),
+                patch.object(updater, "get_dart_release", return_value={"version": "3.15.0", "revision": "r" * 40}),
+                patch.object(updater, "fetch_upstream_dart_sdk_tag", return_value="version:3.15.0-1.0.dev"),
+                patch.object(updater, "check_branch_exists", return_value=False),
+                patch.object(updater, "check_pr_exists", return_value=False),
+                patch.object(updater, "check_superseding_release", return_value=False),
+                patch.object(sys, "argv", ["updater", "--dry-run"]),
+            ):
+                self.assertEqual(updater.main(), 1)
 
 
 if __name__ == "__main__":
