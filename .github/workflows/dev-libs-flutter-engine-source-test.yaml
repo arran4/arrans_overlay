@@ -33,21 +33,33 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+
+      - name: Report runner hardware and capacity
+        run: |
+          nproc
+          lscpu | grep -E 'Architecture|Model name|CPU\(s\)|Thread|Core' || true
+          free -h
+          df -h / /var/cache || true
 
       - name: Prepare distfile cache
         run: |
           sudo mkdir -p /var/cache/distfiles
           sudo chown -R "$(id -u):$(id -g)" /var/cache/distfiles
 
-      - name: Cache distfiles
-        uses: actions/cache@v4
+      - name: Restore distfiles
+        uses: actions/cache/restore@v5
         with:
           path: /var/cache/distfiles
           key: >-
+            flutter-engine-restore-${{
+            hashFiles('dev-libs/flutter-engine/Manifest') }}-${{ github.run_id }}
+          restore-keys: |
+            flutter-engine-v2-${{
+            hashFiles('dev-libs/flutter-engine/Manifest') }}-
             flutter-engine-v1-${{
             hashFiles('dev-libs/flutter-engine/Manifest') }}
-          restore-keys: |
+            flutter-engine-v2-
             flutter-engine-v1-
 
       - name: Prepare binpkgs cache
@@ -55,15 +67,24 @@ jobs:
           sudo mkdir -p /var/cache/binpkgs
           sudo chown -R "$(id -u):$(id -g)" /var/cache/binpkgs
 
-      - name: Cache binpkgs
-        uses: actions/cache@v4
+      - name: Restore binpkgs
+        uses: actions/cache/restore@v5
         with:
           path: /var/cache/binpkgs
           key: >-
-            flutter-engine-binpkgs-v1-${{
-            hashFiles('virtual/dart/**', 'dev-lang/dart/**') }}
+            flutter-engine-binpkgs-restore-${{
+            hashFiles('virtual/dart/**', 'dev-lang/dart/**') }}-${{ github.run_id }}
           restore-keys: |
+            flutter-engine-binpkgs-v2-${{
+            hashFiles('virtual/dart/**', 'dev-lang/dart/**') }}-
+            flutter-binpkgs-v2-${{
+            hashFiles('virtual/dart/**', 'dev-lang/dart/**', 'dev-libs/flutter-engine/**') }}-
+            dart-source-binpkgs-v1-${{
+            hashFiles('dev-lang/dart/**', 'dev-lang/dart-bootstrap-bin/**', 'virtual/dart/**') }}-
+            flutter-engine-binpkgs-v2-
             flutter-engine-binpkgs-v1-
+            flutter-binpkgs-v1-
+            dart-source-binpkgs-v1-
 
       - name: Build and smoke-test Flutter Engine offline
         env:
@@ -71,3 +92,23 @@ jobs:
           FLUTTER_ENGINE_BINPKGS: /var/cache/binpkgs
           FLUTTER_ENGINE_SOURCE_ATOM: ${{ inputs.flutter_version && format('=dev-libs/flutter-engine-{0}*', inputs.flutter_version) || '' }}
         run: scripts/test_flutter_engine_source.sh
+
+      - name: Save distfiles
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: /var/cache/distfiles
+          key: >-
+            flutter-engine-v2-${{
+            hashFiles('dev-libs/flutter-engine/Manifest') }}-${{
+            github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save binpkgs
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: /var/cache/binpkgs
+          key: >-
+            flutter-engine-binpkgs-v2-${{
+            hashFiles('virtual/dart/**', 'dev-lang/dart/**') }}-${{
+            github.run_id }}-${{ github.run_attempt }}
