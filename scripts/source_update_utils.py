@@ -467,6 +467,51 @@ def workflow_run_exists_for_sha(
     return False
 
 
+def workflow_run_passed_for_sha(
+    run_cmd: Callable[..., Any],
+    workflow: str,
+    branch_name: str,
+    head_sha: str | None,
+) -> bool:
+    """Return True if the latest run of ``workflow`` on ``head_sha`` passed."""
+    if not head_sha:
+        return False
+    res = run_cmd(
+        [
+            "gh", "run", "list",
+            "--workflow", workflow,
+            "--branch", branch_name,
+            "--json", "headSha,status,conclusion,createdAt",
+            "--limit", "20",
+        ],
+        check=False,
+        capture_output=True,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return False
+    try:
+        runs = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(runs, list):
+        return False
+    matching = [
+        (idx, run)
+        for idx, run in enumerate(runs)
+        if isinstance(run, dict) and run.get("headSha") == head_sha
+    ]
+    if not matching:
+        return False
+    _idx, latest = max(
+        matching,
+        key=lambda item: (str(item[1].get("createdAt") or ""), -item[0]),
+    )
+    return (
+        latest.get("status") == "completed"
+        and latest.get("conclusion") == "success"
+    )
+
+
 def ensure_pr_validation_dispatched(
     run_cmd: Callable[..., Any],
     branch_name: str,
@@ -503,8 +548,21 @@ def ensure_pr_validation_dispatched(
     return dispatched
 
 
-def pr_checks_all_passed(run_cmd: Callable[..., Any], branch_name: str) -> bool:
-    """Return True only when ``branch_name`` PR has reported all-green checks."""
+def pr_checks_all_passed(
+    run_cmd: Callable[..., Any],
+    branch_name: str,
+    required_workflows: tuple[str, ...] = (),
+) -> bool:
+    """Return True when required workflows on head SHA and PR checks pass."""
+    if required_workflows:
+        head_sha = remote_branch_head_sha(run_cmd, branch_name)
+        if not head_sha:
+            return False
+        for workflow in required_workflows:
+            if not workflow_run_passed_for_sha(
+                run_cmd, workflow, branch_name, head_sha
+            ):
+                return False
     res = run_cmd(
         ["gh", "pr", "checks", branch_name, "--json", "name,state,bucket"],
         check=False,

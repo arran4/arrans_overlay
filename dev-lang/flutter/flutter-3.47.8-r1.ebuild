@@ -142,7 +142,8 @@ IUSE=""
 RDEPEND="
 	!dev-lang/flutter-bin
 	~dev-libs/flutter-engine-3.47.8
-	virtual/dart
+	>=virtual/dart-3.13.7:=
+	<virtual/dart-3.14.0
 	app-arch/tar
 	app-arch/unzip
 	dev-vcs/git
@@ -153,7 +154,8 @@ RDEPEND="
 BDEPEND="
 	app-arch/tar
 	app-arch/unzip
-	virtual/dart
+	>=virtual/dart-3.13.7
+	<virtual/dart-3.14.0
 	dev-vcs/git
 	sys-apps/which
 "

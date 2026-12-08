@@ -37,6 +37,12 @@ from flutter_release_spec import (
     dart_compatibility_bounds,
 )
 
+FLUTTER_VALIDATION_WORKFLOWS = (
+    "flutter-engine-dart-pin-regression.yaml",
+    "dev-libs-flutter-engine-source-test.yaml",
+    "dev-lang-flutter-source-test.yaml",
+)
+
 def parse_gentoo_version(version: str):
     import re
     match = re.match(r'^(\d+(?:\.\d+)*)(?:-r(\d+))?$', version)
@@ -589,7 +595,9 @@ def commit_and_push(branch_name: str, old_version: str, version: str, auth_hash:
                 "--base", "main"
             ])
             logging.info("PR created successfully.")
-        if pr_checks_all_passed(run_cmd, branch_name):
+        if pr_checks_all_passed(
+            run_cmd, branch_name, required_workflows=FLUTTER_VALIDATION_WORKFLOWS,
+        ):
             close_superseding_releases("flutter-source", version)
     except (subprocess.CalledProcessError, FileNotFoundError):
         logging.error("Failed to create or refresh PR using gh CLI.")
@@ -741,7 +749,11 @@ def main(argv: list[str] | None = None) -> int:
                 trigger_release_validation(
                     branch_name, version, orig_root, force=False,
                 )
-                if pr_checks_all_passed(run_cmd, branch_name):
+                if pr_checks_all_passed(
+                    run_cmd,
+                    branch_name,
+                    required_workflows=FLUTTER_VALIDATION_WORKFLOWS,
+                ):
                     close_superseding_releases("flutter-source", version)
             return 0
         if args.refresh and not pr_exists:
