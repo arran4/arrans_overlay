@@ -26,7 +26,10 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from source_update_utils import (
     carry_forward_versioned_files,
+    ensure_pr_validation_dispatched,
     inherit_previous_patch_files,
+    pr_checks_all_passed,
+    workflow_declares_input,
 )
 from flutter_release_spec import (
     FlutterReleaseSpec,
@@ -586,6 +589,7 @@ def commit_and_push(branch_name: str, old_version: str, version: str, auth_hash:
                 "--base", "main"
             ])
             logging.info("PR created successfully.")
+        if pr_checks_all_passed(run_cmd, branch_name):
             close_superseding_releases("flutter-source", version)
     except (subprocess.CalledProcessError, FileNotFoundError):
         logging.error("Failed to create or refresh PR using gh CLI.")
@@ -593,24 +597,29 @@ def commit_and_push(branch_name: str, old_version: str, version: str, auth_hash:
     return True
 
 
-def workflow_declares_input(workflow_path: Path, input_name: str) -> bool:
-    if not workflow_path.exists():
-        return False
-    content = workflow_path.read_text(encoding="utf-8")
-    in_dispatch = False
-    in_inputs = False
-    for line in content.splitlines():
-        trimmed = line.strip()
-        if trimmed == "workflow_dispatch:":
-            in_dispatch = True
-        elif in_dispatch and trimmed.startswith("inputs:"):
-            in_inputs = True
-        elif in_inputs:
-            if re.match(r"^[a-zA-Z0-9_-]+:", line) and not line.startswith(" "):
-                break
-            if trimmed.startswith(f"{input_name}:"):
-                return True
-    return False
+def trigger_release_validation(
+    branch_name: str,
+    version: str,
+    repo_root: Path = REPO_ROOT,
+    *,
+    force: bool = True,
+) -> list[str]:
+    """Dispatch read-only validation workflows on the reviewed PR branch."""
+    base_version = version.split("-r")[0]
+    workflows = (
+        ("flutter-engine-dart-pin-regression.yaml", "flutter_version", [
+            "-f", f"flutter_version={base_version}", "-f", "full_render=true",
+        ]),
+        ("dev-libs-flutter-engine-source-test.yaml", "flutter_version", [
+            "-f", f"flutter_version={base_version}",
+        ]),
+        ("dev-lang-flutter-source-test.yaml", "flutter_version", [
+            "-f", f"flutter_version={base_version}",
+        ]),
+    )
+    return ensure_pr_validation_dispatched(
+        run_cmd, branch_name, workflows, repo_root, force=force,
+    )
 
 
 def ensure_branch_compatibility(repo_root: Path, tool_dir: Path) -> list[str]:
@@ -646,33 +655,6 @@ def ensure_branch_compatibility(repo_root: Path, tool_dir: Path) -> list[str]:
                 shutil.copy2(src, dst)
                 synchronized.append(str(dst.relative_to(repo_root)))
     return synchronized
-
-
-def trigger_release_validation(branch_name: str, version: str, repo_root: Path = REPO_ROOT) -> None:
-    """Dispatch read-only validation workflows on the reviewed PR branch."""
-    base_version = version.split("-r")[0]
-    workflows = (
-        ("flutter-engine-dart-pin-regression.yaml", "flutter_version", [
-            "-f", f"flutter_version={base_version}", "-f", "full_render=true",
-        ]),
-        ("dev-libs-flutter-engine-source-test.yaml", "flutter_version", [
-            "-f", f"flutter_version={base_version}",
-        ]),
-        ("dev-lang-flutter-source-test.yaml", "flutter_version", [
-            "-f", f"flutter_version={base_version}",
-        ]),
-    )
-    for workflow, req_input, inputs in workflows:
-        wf_path = repo_root / ".github" / "workflows" / workflow
-        if not workflow_declares_input(wf_path, req_input):
-            logging.warning(
-                "Workflow %s does not declare input %s on %s; dispatching without extra inputs",
-                workflow, req_input, branch_name,
-            )
-            run_cmd(["gh", "workflow", "run", workflow, "--ref", branch_name])
-        else:
-            run_cmd(["gh", "workflow", "run", workflow, "--ref", branch_name,
-                     *inputs])
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
@@ -754,7 +736,13 @@ def main(argv: list[str] | None = None) -> int:
         branch_exists = check_branch_exists(branch_name)
         pr_exists = check_pr_exists(branch_name)
         if pr_exists and not args.refresh:
-            logging.info(f"Open PR for {branch_name} already exists. Exiting (dedup).")
+            logging.info(f"Open PR for {branch_name} already exists.")
+            if not args.dry_run:
+                trigger_release_validation(
+                    branch_name, version, orig_root, force=False,
+                )
+                if pr_checks_all_passed(run_cmd, branch_name):
+                    close_superseding_releases("flutter-source", version)
             return 0
         if args.refresh and not pr_exists:
             logging.error(
@@ -813,6 +801,9 @@ def main(argv: list[str] | None = None) -> int:
                     "Host Dart SDK requirement %s (>= %s, < %s) not satisfied locally.",
                     required_dart_range, lower_dart, upper_dart,
                 )
+                if args.dry_run:
+                    logging.info("Dry run: Skipping prerequisite Dart workflow dispatch.")
+                    sys.exit(1)
                 try:
                     state = dispatch_dart_prerequisite(required_dart_sdk)
                 except Exception as e:
@@ -940,7 +931,7 @@ def main(argv: list[str] | None = None) -> int:
             synced_files,
         )
         if pr_updated:
-            trigger_release_validation(branch_name, version, orig_root)
+            trigger_release_validation(branch_name, version, orig_root, force=True)
 
     except Exception as e:
         logging.error(f"Update failed: {e}")
