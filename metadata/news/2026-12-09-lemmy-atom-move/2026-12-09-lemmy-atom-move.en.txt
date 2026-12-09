@@ -1,0 +1,25 @@
+Title: Lemmy Notify package name migration
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-09
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-misc/lemmy_notify-appimage
+Display-If-Installed: net-im/lemmy-notify-appimage
+
+The duplicate app-misc/lemmy_notify-appimage package has been
+retired. The maintained AppImage is net-im/lemmy-notify-appimage.
+
+Portage package updates move the old atom to the canonical name.
+If both variants were installed, inspect the installed packages
+and resolve the duplicate before reinstalling. Do not remove
+shared application data or configuration.
+
+After syncing, review and reinstall the canonical package:
+
+  emerge --ask --oneshot net-im/lemmy-notify-appimage
+
+The desktop entry launches /opt/bin/lemmy_notify.AppImage.
+Scripts using the old /usr/bin/lemmy_notify symlink may need
+updating. The canonical package retains the same application.
+
+A source-built replacement is planned separately.
