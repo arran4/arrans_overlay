@@ -84,7 +84,29 @@ source_atom=${FLUTTER_ENGINE_SOURCE_ATOM:-=dev-libs/${default_engine_pf}}
 source_pvr=${source_atom#=dev-libs/flutter-engine-}
 source_pvr=${source_pvr%\*}
 engine_version=${source_pvr%-r[0-9]*}
-virtual_atom=${DART_VIRTUAL_ATOM:-=virtual/dart-3.13.3-r1}
+engine_source_pf=${source_atom#=dev-libs/}
+engine_source_prefix=${engine_source_pf%\*}
+engine_ebuild_path=$(find "${repo_root}/dev-libs/flutter-engine" -maxdepth 1 -type f -name "${engine_source_prefix}*.ebuild" | sort -V | tail -n1)
+if [[ -z ${engine_ebuild_path} || ! -f ${engine_ebuild_path} ]]; then
+	echo "Could not find ebuild matching ${source_atom}" >&2
+	exit 1
+fi
+expected_dart_version=$(sed -nE 's/^[[:space:]]*>=virtual\/dart-([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "${engine_ebuild_path}" | head -n1)
+if [[ -z ${expected_dart_version} ]]; then
+	matching_flutter_ebuild=$(find "${repo_root}/dev-lang/flutter" -maxdepth 1 -type f -name "flutter-${engine_version}*.ebuild" | sort -V | tail -n1)
+	if [[ -n ${matching_flutter_ebuild} && -f ${matching_flutter_ebuild} ]]; then
+		expected_dart_version=$(sed -n 's/^FLUTTER_DART_SDK_VERSION="\([^"]*\)"/\1/p' "${matching_flutter_ebuild}" | head -n1)
+	fi
+fi
+expected_engine_rev=$(sed -n 's/^FLUTTER_ENGINE_REV="\([^"]*\)"/\1/p' "${engine_ebuild_path}" | head -n1)
+expected_dart_rev=$(sed -n 's/^SDK_REV="\([^"]*\)"/\1/p' "${engine_ebuild_path}" | head -n1)
+if [[ -n ${DART_VIRTUAL_ATOM:-} ]]; then
+	virtual_atom=${DART_VIRTUAL_ATOM}
+elif [[ -n ${expected_dart_version} ]]; then
+	virtual_atom="=virtual/dart-${expected_dart_version}*"
+else
+	virtual_atom="virtual/dart"
+fi
 container_suffix="${UID:-0}-$$"
 portage_container="flutter-engine-portage-${container_suffix}"
 gentoo_container="flutter-engine-gentoo-${container_suffix}"
@@ -159,12 +181,16 @@ printf '%s\n' \
 	>> /etc/portage/make.conf
 
 mkdir -p /etc/portage/package.accept_keywords
-printf '%s ~amd64\n' \
-	"${source_atom}" \
-	"${virtual_atom}" \
-	'dev-lang/dart-bin' \
-	'dev-lang/dart' \
-	'games-util/libtess2' \
+printf '%s\n' \
+	'*/*::arrans-overlay ~amd64' \
+	'*/*::guru ~amd64' \
+	"${source_atom} ~amd64" \
+	"${virtual_atom} ~amd64" \
+	'virtual/dart ~amd64' \
+	'dev-lang/dart-bootstrap-bin ~amd64' \
+	'dev-lang/dart-bin ~amd64' \
+	'dev-lang/dart ~amd64' \
+	'games-util/libtess2 ~amd64' \
 	> /etc/portage/package.accept_keywords/flutter-engine-test
 
 # GCC with C++ support from binhost
@@ -179,6 +205,12 @@ printf '%s\n' 'int main() { return 0; }' | \
 /tmp/cxx-probe
 
 emerge_target_dependencies() {
+	emerge -v \
+		--usepkg --getbinpkg --binpkg-changed-deps=y \
+		--autounmask=y --autounmask-keep-masks=y \
+		--autounmask-write=y --autounmask-continue=y \
+		--backtrack=50 \
+		"${virtual_atom}"
 	emerge -v \
 		--onlydeps \
 		--usepkg --getbinpkg --binpkg-changed-deps=y \
@@ -206,9 +238,13 @@ fi
 echo "Network disabled; emerging Flutter Engine offline"
 
 docker exec -i "${gentoo_container}" bash -euxo pipefail -s -- \
-	"${source_atom}" "${engine_version}" <<'OFFLINE'
+	"${source_atom}" "${engine_version}" "${expected_dart_version}" \
+	"${expected_engine_rev}" "${expected_dart_rev}" <<'OFFLINE'
 source_atom=$1
 engine_version=$2
+expected_dart_version=$3
+expected_engine_rev=$4
+expected_dart_rev=$5
 source_pf=${source_atom#=dev-libs/}
 source_pf=${source_pf%-r0}
 
@@ -273,7 +309,10 @@ test -x "${linux_x64}/font-subset"
 test -f "${linux_x64}/libflutter_linux_gtk.so"
 test -f "${linux_x64}/libtessellator.so"
 test -f "${linux_x64}/icudtl.dat"
-test -f "${linux_x64}/const_finder.dart.snapshot"
+# Flutter 3.50+ removed engine/src/flutter/tools/const_finder upstream.
+if [[ "$(printf '%s\n3.50.0\n' "${engine_version}" | sort -V | head -n1)" != "3.50.0" ]]; then
+	test -f "${linux_x64}/const_finder.dart.snapshot"
+fi
 test -f "${linux_x64}/isolate_snapshot.bin"
 test -f "${linux_x64}/vm_isolate_snapshot.bin"
 test -f "${linux_x64}/flutter_linux/flutter_linux.h"
@@ -338,12 +377,27 @@ assert_success_signature \
 assert_success_signature \
 	"flutter_tester" \
 	"${linux_x64}/flutter_tester" --help
+if [[ "$(printf '%s\n3.50.0\n' "${engine_version}" | sort -V | head -n1)" == "3.50.0" ]]; then
+	assert_success_signature \
+		"Flutter Engine Version: ${expected_engine_rev}" \
+		"${linux_x64}/flutter_tester" --help
+	assert_success_signature \
+		"Dart Version: ${expected_dart_rev}" \
+		"${linux_x64}/flutter_tester" --help
+fi
 for snapshotter in \
 	"${linux_x64}/gen_snapshot" \
 	"${linux_profile}/gen_snapshot" \
 	"${linux_release}/gen_snapshot"; do
 	assert_success_signature "Dart SDK version" "${snapshotter}" --version
+	if [[ -n ${expected_dart_version} ]]; then
+		assert_success_signature "Dart SDK version: ${expected_dart_version}" "${snapshotter}" --version
+	fi
 done
+
+if [[ -n ${expected_dart_version} ]]; then
+	assert_success_signature "Dart SDK version: ${expected_dart_version}" /opt/bin/dart --version
+fi
 
 if font_output=$("${linux_x64}/font-subset" 2>&1); then
 	echo "font-subset unexpectedly accepted missing arguments" >&2
