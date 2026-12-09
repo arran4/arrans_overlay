@@ -187,7 +187,10 @@ assert "- '.github/workflows/gentoo-pkg-test.yml'" not in workflow
 assert "- '.github/scripts/determine_packages.py'" not in workflow
 assert workflow.count("actions/cache/restore@v5") == 1
 assert workflow.count("actions/cache/save@v5") == 1
-assert "if: always()\n        uses: actions/cache/save@v5" in workflow
+assert "epic-deb-binpkgs-complete" in workflow
+assert "id: epic_binpkg_ready" in workflow
+assert """if: ${{ always() && (!startsWith(matrix.package, '=games-util/epic-games-launcher-') || steps.epic_binpkg_ready.outputs.ready == 'true') }}
+        uses: actions/cache/save@v5""" in workflow
 assert 'sudo chown -R "$(id -u):$(id -g)" /var/cache/distfiles /var/cache/binpkgs' in workflow
 assert "sudo chmod 777 /var/cache/distfiles /var/cache/binpkgs" not in workflow
 assert "gentoo-binpkgs-restore-v6-${{ steps.gentoo-environment.outputs.cache_id }}-${{ github.run_id }}-${{ matrix.cache_id }}" in workflow
