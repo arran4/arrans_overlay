@@ -358,4 +358,12 @@ flutter_bin = next(item for item in flutter_entries if item["package"] == "=dev-
 assert flutter_bin["cache_lineage"] == f"generic-{flutter_bin['cache_id']}"
 assert "step_timeout" not in flutter_bin
 
+# The official Epic DEB depends on WebKitGTK, which can take longer than
+# the generic 240-minute package-test step to build from source.
+epic_deb = run_helper(["games-util/epic-games-launcher/epic-games-launcher-0.120.0.ebuild"])[0]
+assert epic_deb["step_timeout"] == 350
+assert epic_deb["source_target"] is True
+epic_appimage = run_helper(["games-util/epic-games-launcher-appimage/epic-games-launcher-appimage-0.120.0.ebuild"])[0]
+assert "step_timeout" not in epic_appimage
+
 print("determine_packages tests passed")
