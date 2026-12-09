@@ -481,6 +481,10 @@ jobs:
           # symlink. Successful emerge alone does not exercise either.
           # Keep this test scoped to the DEB so other packages are unaffected.
           if [[ "$CP" == "games-util/epic-games-launcher" ]]; then
+            # Record only a completed emerge. Even if the launcher smoke fails,
+            # its built WebKitGTK binpkg is reusable in the next CI attempt.
+            # An interrupted source build must never replace a complete cache.
+            : > /ci-logs/epic-deb-binpkgs-complete
             echo "Epic Games Launcher DEB: verifying installed wrapper, ELF and library links"
             launcher=/usr/bin/EpicGamesLauncher-deb
             binary=/usr/lib/epic-games-launcher/bin/EpicGamesLauncher
@@ -600,8 +604,22 @@ jobs:
         if: always()
         run: docker stop gentoo || true
 
+      - name: Check completed Epic DEB dependency build
+        id: epic_binpkg_ready
+        if: ${{ always() && startsWith(matrix.package, '=games-util/epic-games-launcher-') }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/gentoo-build-logs/epic-deb-binpkgs-complete" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Epic DEB dependency build was interrupted; do not publish an incomplete binpkg cache."
+          fi
+
       - name: Save built binpkgs
-        if: always()
+        # Retain the existing partial-cache behavior for other packages.
+        # Only the expensive Epic DEB path requires a completed emerge to
+        # prevent a newer, tiny cache from shadowing a reusable WebKitGTK.
+        if: ${{ always() && (!startsWith(matrix.package, '=games-util/epic-games-launcher-') || steps.epic_binpkg_ready.outputs.ready == 'true') }}
         uses: actions/cache/save@v5
         with:
           path: /var/cache/binpkgs
