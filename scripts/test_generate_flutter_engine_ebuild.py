@@ -68,7 +68,29 @@ class ReviewedExclusionTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "unreviewed Clang seed"):
             generator.reviewed_exclusions_for_flutter_version(
-                "3.51.0", generator.REVIEWED_EXCLUSIONS
+                "3.48.0", generator.REVIEWED_EXCLUSIONS
+            )
+        modern = generator.reviewed_exclusions_for_flutter_version(
+            "3.51.0", generator.REVIEWED_EXCLUSIONS
+        )
+        bumped = {
+            "packages": [{
+                "package": "fuchsia/third_party/clang/linux-amd64",
+                "version": "git_revision:" + "1" * 40,
+            }],
+            "condition": 'host_os == "linux" or host_os == "mac"',
+            "dep_type": "cipd",
+        }
+        self.assertEqual(
+            generator.validate_reviewed_exclusion(
+                destination, bumped, modern, exact_revision=False
+            ),
+            "system GCC selected by --no-clang",
+        )
+        bumped["condition"] = "host_os == 'win'"
+        with self.assertRaisesRegex(ValueError, "DEPS exclusion changed"):
+            generator.validate_reviewed_exclusion(
+                destination, bumped, modern, exact_revision=False
             )
 
     def test_flutter_350_reviews_do_not_mutate_347_source_graph(self):
@@ -857,6 +879,122 @@ class ToolchainConfigurationTest(unittest.TestCase):
             "flutter-engine-gcc-display-list-r1.patch",
             self.ebuild_text,
         )
+
+
+class DurabilityAndDiagnosticsTest(unittest.TestCase):
+    def test_future_minor_allows_tool_bumps_and_aggregates_blockers(self):
+        from unittest import mock
+
+        dart_rev = "1" * 40
+        devtools_rev = "2" * 40
+        deps = {
+            "vars": {
+                "dart_revision": dart_rev,
+                "dart_devtools_rev": devtools_rev,
+                "download_dart_sdk": True,
+            },
+            "deps": {
+                **{
+                    "engine/src/" + dest: (
+                        "https://chromium.googlesource.com/external/github.com/"
+                        + repo.removeprefix("https://github.com/")
+                        + "@"
+                        + "3" * 40
+                    )
+                    for _id, repo, _rev, dest in generator.VULKAN_DEPS_SUBPACKAGES
+                },
+                "engine/src/flutter/prebuilts/linux-arm64/dart-sdk": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "flutter/dart-sdk/linux-arm64",
+                        "version": f"git_revision:{dart_rev}",
+                    }],
+                    "condition": 'host_os == "linux" and download_dart_sdk',
+                },
+                "engine/src/flutter/prebuilts/linux-x64/dart-sdk": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "flutter/dart-sdk/linux-amd64",
+                        "version": f"git_revision:{dart_rev}",
+                    }],
+                    "condition": 'host_os == "linux" and download_dart_sdk',
+                },
+                "engine/src/flutter/buildtools/linux-x64/clang": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "fuchsia/third_party/clang/linux-amd64",
+                        "version": "git_revision:" + "4" * 40,
+                    }],
+                    "condition": 'host_os == "linux" or host_os == "mac"',
+                },
+                "engine/src/flutter/third_party/gn": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "gn/gn/${{platform}}",
+                        "version": "git_revision:" + "5" * 40,
+                    }],
+                },
+                "third_party/ninja": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "infra/3pp/tools/ninja/${{platform}}",
+                        "version": "version:3@1.14.0",
+                    }],
+                },
+                "engine/src/flutter/third_party/dart/third_party/devtools": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "dart/third_party/flutter/devtools",
+                        "version": f"git_revision:{devtools_rev}",
+                    }],
+                },
+                "engine/src/flutter/third_party/vulkan-deps": (
+                    "https://chromium.googlesource.com/vulkan-deps@" + "6" * 40
+                ),
+                # Upstream shaderc moved back to standard mirror on 3.51.0
+                "engine/src/flutter/third_party/shaderc": (
+                    "https://chromium.googlesource.com/external/"
+                    "github.com/google/shaderc@" + "7" * 40
+                ),
+            },
+        }
+        # Normalize glslang test url
+        deps["deps"][
+            "engine/src/flutter/third_party/vulkan-deps/glslang/src"
+        ] = (
+            "https://chromium.googlesource.com/external/github.com/"
+            "KhronosGroup/glslang@" + "8" * 40
+        )
+
+        with (
+            mock.patch.object(generator, "FLUTTER_VERSION", "3.51.0"),
+            mock.patch.object(generator, "DART_REVISION", dart_rev),
+            mock.patch.object(generator, "load_deps", return_value=deps),
+        ):
+            rendered = generator.render(Path("unused"))
+            self.assertIn("DEVTOOLS_SHARED_REV=", rendered)
+            self.assertIn('SHADERC_REV="' + "7" * 40 + '"', rendered)
+
+            # Now inject 3 simultaneous blockers: unmirrored repo,
+            # unknown exclusion, and wrong prebuilt dart-sdk pin.
+            deps["deps"]["engine/src/flutter/third_party/new_cipd"] = {
+                "dep_type": "cipd",
+                "packages": [{"package": "evil/pkg", "version": "version:1"}],
+            }
+            deps["deps"]["engine/src/flutter/third_party/unknown_git"] = (
+                "https://unknown.example.invalid/repo@" + "9" * 40
+            )
+            deps["deps"]["engine/src/flutter/prebuilts/linux-x64/dart-sdk"][
+                "packages"
+            ][0]["version"] = "git_revision:" + "0" * 40
+
+            with self.assertRaises(ValueError) as ctx:
+                generator.render(Path("unused"))
+            msg = str(ctx.exception)
+            self.assertIn("3 DEPS generation blocker(s):", msg)
+            self.assertIn("new_cipd", msg)
+            self.assertIn("no stable archive mirror", msg)
+            self.assertIn("linux-x64/dart-sdk", msg)
 
 
 if __name__ == "__main__":

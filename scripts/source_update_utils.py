@@ -3,10 +3,14 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import re
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 _FILESDIR_REF_RE = re.compile(r'\$\{FILESDIR\}/([^"\'\s)]+)')
 _VERSIONED_TOKENS = ("${PV}", "${P}", "${PVR}", "${PF}")
@@ -382,3 +386,201 @@ def carry_forward_versioned_files(
         carried.append(f"{package}/files/{destination_name}")
 
     return carried
+
+
+def workflow_declares_input(workflow_path: Path, input_name: str) -> bool:
+    """Return whether ``workflow_path`` declares a workflow_dispatch input."""
+    if not workflow_path.exists():
+        return False
+    content = workflow_path.read_text(encoding="utf-8")
+    in_dispatch = False
+    in_inputs = False
+    for line in content.splitlines():
+        trimmed = line.strip()
+        if trimmed == "workflow_dispatch:":
+            in_dispatch = True
+        elif in_dispatch and trimmed.startswith("inputs:"):
+            in_inputs = True
+        elif in_inputs:
+            if re.match(r"^[a-zA-Z0-9_-]+:", line) and not line.startswith(" "):
+                break
+            if trimmed.startswith(f"{input_name}:"):
+                return True
+    return False
+
+
+def remote_branch_head_sha(
+    run_cmd: Callable[..., Any], branch_name: str,
+) -> str | None:
+    """Return the remote 40-char commit SHA for ``branch_name`` if present."""
+    res = run_cmd(
+        ["git", "ls-remote", "--heads", "origin", f"refs/heads/{branch_name}"],
+        check=False,
+        capture_output=True,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    sha = res.stdout.strip().splitlines()[0].split()[0]
+    if re.fullmatch(r"[0-9a-f]{40}", sha):
+        return sha
+    return None
+
+
+def workflow_run_exists_for_sha(
+    run_cmd: Callable[..., Any],
+    workflow: str,
+    branch_name: str,
+    head_sha: str | None,
+) -> bool:
+    """Return True if a non-cancelled run for ``branch_name``/``head_sha`` exists."""
+    if not head_sha:
+        return False
+    res = run_cmd(
+        [
+            "gh", "run", "list",
+            "--workflow", workflow,
+            "--branch", branch_name,
+            "--json", "headSha,status,conclusion",
+            "--limit", "20",
+        ],
+        check=False,
+        capture_output=True,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return False
+    try:
+        runs = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(runs, list):
+        return False
+    active_statuses = {"queued", "in_progress", "pending", "requested", "waiting"}
+    for run in runs:
+        if not isinstance(run, dict) or run.get("headSha") != head_sha:
+            continue
+        status = run.get("status")
+        conclusion = run.get("conclusion")
+        if status in active_statuses:
+            return True
+        if status == "completed" and conclusion != "cancelled":
+            return True
+    return False
+
+
+def workflow_run_passed_for_sha(
+    run_cmd: Callable[..., Any],
+    workflow: str,
+    branch_name: str,
+    head_sha: str | None,
+) -> bool:
+    """Return True if the latest run of ``workflow`` on ``head_sha`` passed."""
+    if not head_sha:
+        return False
+    res = run_cmd(
+        [
+            "gh", "run", "list",
+            "--workflow", workflow,
+            "--branch", branch_name,
+            "--json", "headSha,status,conclusion,createdAt",
+            "--limit", "20",
+        ],
+        check=False,
+        capture_output=True,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return False
+    try:
+        runs = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(runs, list):
+        return False
+    matching = [
+        (idx, run)
+        for idx, run in enumerate(runs)
+        if isinstance(run, dict) and run.get("headSha") == head_sha
+    ]
+    if not matching:
+        return False
+    _idx, latest = max(
+        matching,
+        key=lambda item: (str(item[1].get("createdAt") or ""), -item[0]),
+    )
+    return (
+        latest.get("status") == "completed"
+        and latest.get("conclusion") == "success"
+    )
+
+
+def ensure_pr_validation_dispatched(
+    run_cmd: Callable[..., Any],
+    branch_name: str,
+    workflows: tuple[tuple[str, str | None, list[str]], ...],
+    repo_root: Path,
+    *,
+    force: bool = False,
+) -> list[str]:
+    """Dispatch missing validation workflows idempotently for ``branch_name``."""
+    head_sha = None if force else remote_branch_head_sha(run_cmd, branch_name)
+    dispatched: list[str] = []
+    for workflow, req_input, inputs in workflows:
+        if not force and workflow_run_exists_for_sha(
+            run_cmd, workflow, branch_name, head_sha
+        ):
+            logging.info(
+                "Validation workflow %s already recorded for %s (%s)",
+                workflow, branch_name, head_sha[:9],
+            )
+            continue
+        wf_path = repo_root / ".github" / "workflows" / workflow
+        if req_input and not workflow_declares_input(wf_path, req_input):
+            logging.warning(
+                "Workflow %s does not declare input %s on %s; "
+                "dispatching without extra inputs",
+                workflow, req_input, branch_name,
+            )
+            run_cmd(["gh", "workflow", "run", workflow, "--ref", branch_name])
+        else:
+            run_cmd(
+                ["gh", "workflow", "run", workflow, "--ref", branch_name, *inputs]
+            )
+        dispatched.append(workflow)
+    return dispatched
+
+
+def pr_checks_all_passed(
+    run_cmd: Callable[..., Any],
+    branch_name: str,
+    required_workflows: tuple[str, ...] = (),
+) -> bool:
+    """Return True when required workflows on head SHA and PR checks pass."""
+    if required_workflows:
+        head_sha = remote_branch_head_sha(run_cmd, branch_name)
+        if not head_sha:
+            return False
+        for workflow in required_workflows:
+            if not workflow_run_passed_for_sha(
+                run_cmd, workflow, branch_name, head_sha
+            ):
+                return False
+    res = run_cmd(
+        ["gh", "pr", "checks", branch_name, "--json", "name,state,bucket"],
+        check=False,
+        capture_output=True,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return False
+    try:
+        checks = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(checks, list) or not checks:
+        return False
+    return all(
+        isinstance(item, dict)
+        and (
+            item.get("bucket") in {"pass", "skipping"}
+            or item.get("state") in {"SUCCESS", "SKIPPED", "NEUTRAL"}
+        )
+        for item in checks
+    )

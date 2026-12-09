@@ -34,23 +34,59 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+
+      - name: Report runner hardware and capacity
+        run: |
+          nproc
+          lscpu | grep -E 'Architecture|Model name|CPU\(s\)|Thread|Core' || true
+          free -h
+          df -h / /var/cache || true
 
       - name: Prepare distfile cache
         run: |
-          sudo mkdir -p /var/cache/distfiles
-          sudo chown -R "$(id -u):$(id -g)" /var/cache/distfiles
+          sudo mkdir -p /var/cache/distfiles /var/cache/binpkgs
+          sudo chown -R "$(id -u):$(id -g)" /var/cache/distfiles /var/cache/binpkgs
 
-      - name: Cache distfiles
-        uses: actions/cache@v4
+      - name: Restore distfiles
+        uses: actions/cache/restore@v5
         with:
           path: /var/cache/distfiles
-          key: dart-source-distfiles-v1-${{ hashFiles('dev-lang/dart/Manifest', 'dev-lang/dart-bootstrap-bin/Manifest') }}
+          key: dart-source-distfiles-restore-${{ hashFiles('dev-lang/dart/Manifest', 'dev-lang/dart-bootstrap-bin/Manifest') }}-${{ github.run_id }}
           restore-keys: |
+            dart-source-distfiles-v2-${{ hashFiles('dev-lang/dart/Manifest', 'dev-lang/dart-bootstrap-bin/Manifest') }}-
+            dart-source-distfiles-v1-${{ hashFiles('dev-lang/dart/Manifest', 'dev-lang/dart-bootstrap-bin/Manifest') }}
+            dart-source-distfiles-v2-
             dart-source-distfiles-v1-
+
+      - name: Restore binpkgs
+        uses: actions/cache/restore@v5
+        with:
+          path: /var/cache/binpkgs
+          key: dart-source-binpkgs-restore-${{ hashFiles('dev-lang/dart/**', 'dev-lang/dart-bootstrap-bin/**', 'virtual/dart/**') }}-${{ github.run_id }}
+          restore-keys: |
+            dart-source-binpkgs-v1-${{ hashFiles('dev-lang/dart/**', 'dev-lang/dart-bootstrap-bin/**', 'virtual/dart/**') }}-
+            flutter-engine-binpkgs-v2-
+            flutter-binpkgs-v2-
+            dart-source-binpkgs-v1-
 
       - name: Build and smoke-test Dart offline
         env:
           DART_SOURCE_DISTDIR: /var/cache/distfiles
+          DART_SOURCE_BINPKGS: /var/cache/binpkgs
           DART_SOURCE_ATOM: ${{ inputs.dart_version && format('=dev-lang/dart-{0}*', inputs.dart_version) || '' }}
         run: scripts/test_dart_source.sh
+
+      - name: Save distfiles
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: /var/cache/distfiles
+          key: dart-source-distfiles-v2-${{ hashFiles('dev-lang/dart/Manifest', 'dev-lang/dart-bootstrap-bin/Manifest') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save binpkgs
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: /var/cache/binpkgs
+          key: dart-source-binpkgs-v1-${{ hashFiles('dev-lang/dart/**', 'dev-lang/dart-bootstrap-bin/**', 'virtual/dart/**') }}-${{ github.run_id }}-${{ github.run_attempt }}

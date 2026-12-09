@@ -287,7 +287,8 @@ BDEPEND="
 	dev-build/ninja
 	dev-python/pyyaml
 	sys-devel/gcc[cxx]
-	virtual/dart
+	>=virtual/dart-3.13.7
+	<virtual/dart-3.14.0
 "
 
 PATCHES=(

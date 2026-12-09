@@ -11,12 +11,12 @@ inherit multiprocessing
 DESCRIPTION="Flutter SDK - cross-platform UI framework (built from source)"
 HOMEPAGE="https://flutter.dev/ https://github.com/flutter/flutter"
 
-FLUTTER_GIT_COMMIT="737ba8f885dc774b53b442759999a312c9461e4e"
-FLUTTER_ENGINE_REV="cf636b1dfb818dd6a3ff16e390e93b1a036969c8"
-FLUTTER_RELEASE_DATE="2026-10-23T19:02:25.384067Z"
-FLUTTER_DART_SDK_VERSION="3.13.7"
-FLUTTER_ENGINE_COMMIT_DATE="2026-10-23T02:13:38Z"
-FLUTTER_FRAMEWORK_COMMIT_DATE="2026-10-23T04:37:31Z"
+FLUTTER_GIT_COMMIT="7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+FLUTTER_ENGINE_REV="243fd893673d44defeb76ee3f6d310a5f386b419"
+FLUTTER_RELEASE_DATE="2026-12-05T00:07:12.852735Z"
+FLUTTER_DART_SDK_VERSION="3.14.2"
+FLUTTER_ENGINE_COMMIT_DATE="2026-12-02T22:13:26Z"
+FLUTTER_FRAMEWORK_COMMIT_DATE="2026-12-04T23:16:04Z"
 
 # BEGIN GENERATED FLUTTER PUB DEPS
 FLUTTER_FONTS_REV="3012db47f3130e62f7cc0beabff968a33cbec8d8"
@@ -30,20 +30,20 @@ SRC_URI="
 		-> flutter-material-fonts-3012db47.zip
 	${FLUTTER_GCS}/gradle-wrapper/${FLUTTER_GRADLE_REV}/gradle-wrapper.tgz
 		-> flutter-gradle-wrapper-fd5c1f2c.tgz
-	${PUB_URI}/_fe_analyzer_shared-95.0.0.tar.gz
-	${PUB_URI}/analyzer-10.1.0.tar.gz
+	${PUB_URI}/_fe_analyzer_shared-107.0.0.tar.gz
+	${PUB_URI}/analyzer-14.3.0.tar.gz
 	${PUB_URI}/archive-3.6.1.tar.gz
 	${PUB_URI}/args-2.7.0.tar.gz
 	${PUB_URI}/async-2.13.1.tar.gz
 	${PUB_URI}/boolean_selector-2.1.2.tar.gz
-	${PUB_URI}/browser_launcher-1.1.3.tar.gz
-	${PUB_URI}/built_collection-5.1.1.tar.gz
-	${PUB_URI}/built_value-8.12.6.tar.gz
+	${PUB_URI}/browser_launcher-1.2.0.tar.gz
+	${PUB_URI}/built_collection-5.1.2.tar.gz
+	${PUB_URI}/built_value-8.13.0.tar.gz
 	${PUB_URI}/checked_yaml-2.0.4.tar.gz
 	${PUB_URI}/cli_config-0.2.0.tar.gz
-	${PUB_URI}/clock-1.1.2.tar.gz
-	${PUB_URI}/code_assets-1.2.1.tar.gz
-	${PUB_URI}/code_builder-4.11.1.tar.gz
+	${PUB_URI}/clock-1.1.3.tar.gz
+	${PUB_URI}/code_assets-2.1.0.tar.gz
+	${PUB_URI}/code_builder-4.12.0.tar.gz
 	${PUB_URI}/collection-1.19.1.tar.gz
 	${PUB_URI}/completion-1.0.2.tar.gz
 	${PUB_URI}/convert-3.1.2.tar.gz
@@ -51,85 +51,85 @@ SRC_URI="
 	${PUB_URI}/crypto-3.0.7.tar.gz
 	${PUB_URI}/csslib-1.0.2.tar.gz
 	${PUB_URI}/dap-1.4.0.tar.gz
+	${PUB_URI}/dap_adapters-1.1.0.tar.gz
 	${PUB_URI}/dart_service_protocol_shared-0.0.3.tar.gz
-	${PUB_URI}/dart_style-3.1.7.tar.gz
+	${PUB_URI}/dart_style-3.1.13.tar.gz
 	${PUB_URI}/data_assets-0.20.0.tar.gz
 	${PUB_URI}/dds-5.4.0.tar.gz
 	${PUB_URI}/dds_service_extensions-2.1.0.tar.gz
 	${PUB_URI}/devtools_shared-13.1.0.tar.gz
 	${PUB_URI}/dtd-4.0.0.tar.gz
-	${PUB_URI}/dwds-27.1.2.tar.gz
+	${PUB_URI}/dwds-27.2.1.tar.gz
 	${PUB_URI}/extension_discovery-2.1.0.tar.gz
 	${PUB_URI}/fake_async-1.3.3.tar.gz
 	${PUB_URI}/ffi-2.2.0.tar.gz
 	${PUB_URI}/file-7.0.1.tar.gz
-	${PUB_URI}/file_testing-3.0.2.tar.gz
+	${PUB_URI}/file_testing-3.1.0.tar.gz
 	${PUB_URI}/fixnum-1.1.1.tar.gz
 	${PUB_URI}/flutter_template_images-5.0.0.tar.gz
 	${PUB_URI}/frontend_server_client-4.0.0.tar.gz
-	${PUB_URI}/glob-2.1.3.tar.gz
+	${PUB_URI}/glob-2.2.0.tar.gz
 	${PUB_URI}/graphs-2.3.2.tar.gz
-	${PUB_URI}/hooks-2.0.2.tar.gz
-	${PUB_URI}/hooks_runner-1.5.0.tar.gz
-	${PUB_URI}/html-0.15.6.tar.gz
+	${PUB_URI}/hooks-2.2.0.tar.gz
+	${PUB_URI}/hooks_runner-1.6.4.tar.gz
+	${PUB_URI}/html-0.15.7.tar.gz
 	${PUB_URI}/http-1.6.0.tar.gz
 	${PUB_URI}/http_multi_server-3.2.2.tar.gz
 	${PUB_URI}/http_parser-4.1.2.tar.gz
 	${PUB_URI}/intl-0.20.3.tar.gz
-	${PUB_URI}/io-1.0.5.tar.gz
-	${PUB_URI}/js-0.7.2.tar.gz
+	${PUB_URI}/io-1.1.0.tar.gz
 	${PUB_URI}/json_annotation-4.12.0.tar.gz
 	${PUB_URI}/json_rpc_2-4.1.0.tar.gz
 	${PUB_URI}/logging-1.3.0.tar.gz
 	${PUB_URI}/matcher-0.12.20.tar.gz
-	${PUB_URI}/meta-1.18.3.tar.gz
-	${PUB_URI}/mime-2.0.0.tar.gz
+	${PUB_URI}/meta-1.19.0.tar.gz
+	${PUB_URI}/mime-2.1.0.tar.gz
 	${PUB_URI}/multicast_dns-0.3.3+1.tar.gz
-	${PUB_URI}/mustache_template-2.0.5.tar.gz
+	${PUB_URI}/mustache_template-2.0.6.tar.gz
 	${PUB_URI}/native_stack_traces-0.6.1.tar.gz
 	${PUB_URI}/node_preamble-2.0.2.tar.gz
 	${PUB_URI}/package_config-2.2.0.tar.gz
 	${PUB_URI}/path-1.9.1.tar.gz
-	${PUB_URI}/petitparser-7.0.2.tar.gz
-	${PUB_URI}/platform-3.1.6.tar.gz
-	${PUB_URI}/pool-1.5.2.tar.gz
-	${PUB_URI}/process-5.0.5.tar.gz
-	${PUB_URI}/pub_semver-2.2.0.tar.gz
-	${PUB_URI}/pubspec_parse-1.5.0.tar.gz
-	${PUB_URI}/record_use-0.6.0.tar.gz
+	${PUB_URI}/petitparser-7.1.0.tar.gz
+	${PUB_URI}/platform-3.2.0.tar.gz
+	${PUB_URI}/pool-1.5.3.tar.gz
+	${PUB_URI}/process-5.0.6.tar.gz
+	${PUB_URI}/pub_semver-2.2.1.tar.gz
+	${PUB_URI}/pubspec_parse-1.6.0.tar.gz
+	${PUB_URI}/record_use-1.1.1.tar.gz
 	${PUB_URI}/shelf-1.4.2.tar.gz
 	${PUB_URI}/shelf_packages_handler-3.0.2.tar.gz
 	${PUB_URI}/shelf_proxy-1.0.5.tar.gz
 	${PUB_URI}/shelf_static-1.1.3.tar.gz
 	${PUB_URI}/shelf_web_socket-3.0.0.tar.gz
 	${PUB_URI}/source_map_stack_trace-2.1.2.tar.gz
-	${PUB_URI}/source_maps-0.10.13.tar.gz
+	${PUB_URI}/source_maps-0.10.14.tar.gz
 	${PUB_URI}/source_span-1.10.2.tar.gz
 	${PUB_URI}/sprintf-7.0.0.tar.gz
 	${PUB_URI}/sse-4.2.0.tar.gz
-	${PUB_URI}/stack_trace-1.12.1.tar.gz
+	${PUB_URI}/stack_trace-1.12.2.tar.gz
 	${PUB_URI}/standard_message_codec-0.0.1+5.tar.gz
 	${PUB_URI}/stream_channel-2.1.4.tar.gz
 	${PUB_URI}/string_scanner-1.4.1.tar.gz
 	${PUB_URI}/sync_http-0.3.1.tar.gz
 	${PUB_URI}/term_glyph-1.2.2.tar.gz
-	${PUB_URI}/test-1.31.1.tar.gz
-	${PUB_URI}/test_api-0.7.12.tar.gz
-	${PUB_URI}/test_core-0.6.18.tar.gz
+	${PUB_URI}/test-1.32.0.tar.gz
+	${PUB_URI}/test_api-0.7.14.tar.gz
+	${PUB_URI}/test_core-0.6.20.tar.gz
 	${PUB_URI}/typed_data-1.4.0.tar.gz
-	${PUB_URI}/unified_analytics-8.0.15.tar.gz
-	${PUB_URI}/uuid-4.5.3.tar.gz
-	${PUB_URI}/vm_service-15.2.0.tar.gz
+	${PUB_URI}/unified_analytics-8.0.18.tar.gz
+	${PUB_URI}/uuid-4.6.0.tar.gz
+	${PUB_URI}/vm_service-15.3.0.tar.gz
 	${PUB_URI}/vm_service_interface-2.0.1.tar.gz
 	${PUB_URI}/vm_snapshot_analysis-0.7.6.tar.gz
 	${PUB_URI}/watcher-1.2.1.tar.gz
 	${PUB_URI}/web-1.1.1.tar.gz
 	${PUB_URI}/web_socket-1.0.1.tar.gz
 	${PUB_URI}/web_socket_channel-3.0.3.tar.gz
-	${PUB_URI}/webdriver-3.1.0.tar.gz
+	${PUB_URI}/webdriver-3.2.0.tar.gz
 	${PUB_URI}/webkit_inspection_protocol-1.2.1.tar.gz
 	${PUB_URI}/xml-6.6.1.tar.gz
-	${PUB_URI}/yaml-3.1.3.tar.gz
+	${PUB_URI}/yaml-3.1.4.tar.gz
 	${PUB_URI}/yaml_edit-2.2.4.tar.gz
 "
 # END GENERATED FLUTTER PUB DEPS
@@ -141,8 +141,9 @@ IUSE=""
 
 RDEPEND="
 	!dev-lang/flutter-bin
-	~dev-libs/flutter-engine-3.47.8
-	virtual/dart
+	~dev-libs/flutter-engine-3.50.2
+	>=virtual/dart-3.14.2:=
+	<virtual/dart-3.15.0
 	app-arch/tar
 	app-arch/unzip
 	dev-vcs/git
@@ -153,7 +154,8 @@ RDEPEND="
 BDEPEND="
 	app-arch/tar
 	app-arch/unzip
-	virtual/dart
+	>=virtual/dart-3.14.2
+	<virtual/dart-3.15.0
 	dev-vcs/git
 	sys-apps/which
 "

@@ -21,9 +21,25 @@ import tempfile
 import urllib.request
 
 
+sys.path.insert(0, str(Path(__file__).parent))
+from source_mirrors import (
+    CHROMIUM_ICU_MIRROR,
+    collision_free_distfile_name,
+    resolve_stable_github_repository,
+)
+
+
 DART_VERSION = "3.13.3"
 DART_EBUILD_REVISION = 2
 BOOTSTRAP_SDK_TAG = "version:3.13.0-103.1.beta"
+_VALID_GIT_REV_RE = re.compile(r"[0-9a-f]{40}")
+_VALID_CIPD_VER_RE = re.compile(r"[^\s]+")
+
+
+def is_legacy_dart_313(version: str) -> bool:
+    parts = version.split(".")
+    return len(parts) >= 2 and parts[0] == "3" and parts[1] == "13"
+
 
 # Exact, manually reviewed seeds for source SDK minor versions.
 # Dart's dev prerelease maps to Gentoo's earliest _alpha suffix.
@@ -33,12 +49,31 @@ REVIEWED_BOOTSTRAPS: dict[str, tuple[str, str, str, str]] = {
 }
 
 
-def bootstrap_for_version(version: str) -> tuple[str, str, str, str]:
-    """Return reviewed DEPS tag, Gentoo PV, upstream seed version and channel."""
+def bootstrap_slot_and_entry(
+    version: str,
+    sdk_tag: str | None = None,
+) -> tuple[str, tuple[str, str, str, str]]:
+    """Return (bootstrap_slot, entry) for a reviewed minor or reused seed."""
     minor = ".".join(version.split(".")[:2])
-    if minor not in REVIEWED_BOOTSTRAPS:
-        raise ValueError(f"unreviewed Dart bootstrap for {version}")
-    return REVIEWED_BOOTSTRAPS[minor]
+    if minor in REVIEWED_BOOTSTRAPS:
+        return minor, REVIEWED_BOOTSTRAPS[minor]
+    if sdk_tag is not None:
+        for slot, entry in REVIEWED_BOOTSTRAPS.items():
+            if entry[0] == sdk_tag:
+                return slot, entry
+    detail = f" (upstream sdk_tag={sdk_tag!r})" if sdk_tag else ""
+    raise ValueError(
+        f"unreviewed Dart bootstrap for {version}{detail}; "
+        "review and package dev-lang/dart-bootstrap-bin"
+    )
+
+
+def bootstrap_for_version(
+    version: str,
+    sdk_tag: str | None = None,
+) -> tuple[str, str, str, str]:
+    """Return reviewed DEPS tag, Gentoo PV, upstream seed version and channel."""
+    return bootstrap_slot_and_entry(version, sdk_tag)[1]
 
 SDK_DEPS_URL = (
     "https://raw.githubusercontent.com/dart-lang/sdk/"
@@ -339,7 +374,7 @@ SHORT_NAMES = {
 # Named repository variables for exceptionally long upstream repository URLs
 # to ensure SRC_URI entries remain readable and within Gentoo's 80-column limit.
 REPOSITORY_VARIABLES = {
-    "https://github.com/chromium-full-mirror/chromium_deps_icu": "ICU_GIT",
+    CHROMIUM_ICU_MIRROR: "ICU_GIT",
     "https://github.com/google/webkit_inspection_protocol.dart": "WEBKIT_GIT",
     "https://github.com/gsource-mirror/chromium-src-third_party-zlib": "ZLIB_GIT",
 }
@@ -487,9 +522,10 @@ DART_314_REVIEWED_EXCLUSION_VERSIONS = {
 
 def reviewed_exclusions_for_bootstrap(
     version: str,
+    sdk_tag: str | None = None,
 ) -> dict[str, tuple[DependencyIdentity, str]]:
-    """Bind exact excluded source identities to a reviewed SDK minor release."""
-    tag, _, _, _ = bootstrap_for_version(version)
+    """Bind exact excluded source identities to a reviewed SDK release."""
+    tag, _, _, _ = bootstrap_for_version(version, sdk_tag)
     reviews = REVIEWED_EXCLUSIONS.copy()
     destination = "sdk/tools/sdks/dart-sdk"
     identity, reason = reviews[destination]
@@ -499,7 +535,7 @@ def reviewed_exclusions_for_bootstrap(
     reviews[destination] = (
         cipd_identity(package, tag, identity.condition), reason,
     )
-    if ".".join(version.split(".")[:2]) == "3.14":
+    if not is_legacy_dart_313(version):
         for destination, revision in DART_314_REVIEWED_EXCLUSION_VERSIONS.items():
             identity, reason = reviews[destination]
             if identity.dep_type != "cipd" or len(identity.packages) != 1:
@@ -535,14 +571,46 @@ def validate_reviewed_exclusion(
     destination: str,
     dependency: object,
     reviews: dict[str, tuple[DependencyIdentity, str]] | None = None,
+    *,
+    exact_revision: bool = True,
 ) -> str:
-    """Fail unless an exclusion still has the exact identity that was reviewed."""
+    """Fail unless an exclusion matches the reviewed identity and policy."""
     review = (REVIEWED_EXCLUSIONS if reviews is None else reviews).get(destination)
     if review is None:
         raise ValueError(f"unreviewed DEPS exclusion at {destination}")
     expected, reason = review
     actual = dependency_identity(destination, dependency)
-    if actual != expected:
+    if exact_revision:
+        if actual != expected:
+            raise ValueError(
+                f"DEPS exclusion changed at {destination}; "
+                f"expected={expected!r}, actual={actual!r}"
+            )
+        return reason
+
+    if (
+        actual.dep_type != expected.dep_type
+        or actual.condition != expected.condition
+    ):
+        raise ValueError(
+            f"DEPS exclusion changed at {destination}; "
+            f"expected={expected!r}, actual={actual!r}"
+        )
+    if actual.dep_type == "git":
+        if actual.repository != expected.repository or not (
+            actual.revision and _VALID_GIT_REV_RE.fullmatch(actual.revision)
+        ):
+            raise ValueError(
+                f"DEPS exclusion changed at {destination}; "
+                f"expected={expected!r}, actual={actual!r}"
+            )
+        return reason
+
+    expected_pkgs = [name for name, _ver in expected.packages]
+    actual_pkgs = [name for name, _ver in actual.packages]
+    if actual_pkgs != expected_pkgs or not all(
+        _VALID_CIPD_VER_RE.fullmatch(ver) for _name, ver in actual.packages
+    ):
         raise ValueError(
             f"DEPS exclusion changed at {destination}; "
             f"expected={expected!r}, actual={actual!r}"
@@ -564,73 +632,71 @@ def git_source(
     name = SHORT_NAMES.get(repository_name)
     if name is None:
         name = re.sub(r"[^A-Za-z0-9]+", "_", repository_name).strip("_").upper()
-    if repository == "https://github.com/chromium-full-mirror/chromium_deps_icu":
-        filename = f"dart-dep-chromium-icu-{revision[:8]}.tar.gz"
-    else:
-        filename = f"dart-dep-{name.lower().replace('_', '-')}-{revision[:8]}.tar.gz"
+    filename = collision_free_distfile_name(
+        repository, name, revision, default_prefix="dart-dep"
+    )
     return GitSource(name, repository, revision, filename, relative)
 
 
 def stable_github_repository(repository: str) -> str:
     """Return a content-addressed GitHub mirror with stable archive bytes."""
-    external_prefixes = (
-        "https://chromium.googlesource.com/external/github.com/",
-        "https://dart.googlesource.com/external/github.com/",
+    return resolve_stable_github_repository(
+        repository,
+        use_chromium_abseil_mirror=False,
+        allow_skia_external=False,
     )
-    for prefix in external_prefixes:
-        if repository.startswith(prefix):
-            return "https://github.com/" + repository.removeprefix(prefix)
-
-    mirrors = {
-        "https://boringssl.googlesource.com/boringssl": (
-            "https://github.com/google/boringssl"
-        ),
-        "https://chromium.googlesource.com/chromium/deps/icu": (
-            "https://github.com/chromium-full-mirror/chromium_deps_icu"
-        ),
-        "https://chromium.googlesource.com/chromium/src/third_party/zlib": (
-            "https://github.com/gsource-mirror/chromium-src-third_party-zlib"
-        ),
-        "https://dart.googlesource.com/protobuf": (
-            "https://github.com/google/protobuf.dart"
-        ),
-        "https://dart.googlesource.com/sync_http": (
-            "https://github.com/google/sync_http.dart"
-        ),
-        "https://dart.googlesource.com/webcore": (
-            "https://github.com/dart-archive/webcore"
-        ),
-    }
-    if repository in mirrors:
-        return mirrors[repository]
-
-    dart_prefix = "https://dart.googlesource.com/"
-    if repository.startswith(dart_prefix):
-        return "https://github.com/dart-lang/" + repository.removeprefix(
-            dart_prefix
-        )
-
-    raise ValueError(f"no stable archive mirror for {repository}")
 
 
 def render(deps_path: Path) -> str:
     namespace = load_deps(deps_path)
     variables = namespace["vars"]
     assert isinstance(variables, dict)
-    expected_tag = bootstrap_for_version(DART_VERSION)[0]
-    if BOOTSTRAP_SDK_TAG != expected_tag:
-        raise ValueError(f"generator bootstrap review mismatch for {DART_VERSION}")
-    if variables.get("sdk_tag") != BOOTSTRAP_SDK_TAG:
-        raise ValueError(
-            "Dart bootstrap changed: "
-            f"expected {BOOTSTRAP_SDK_TAG!r}, got {variables.get('sdk_tag')!r}"
-        )
-    reviews = (
-        REVIEWED_EXCLUSIONS if BOOTSTRAP_SDK_TAG == REVIEWED_BOOTSTRAPS["3.13"][0]
-        else reviewed_exclusions_for_bootstrap(DART_VERSION)
-    )
+    errors: list[str] = []
+    sdk_tag = variables.get("sdk_tag")
+    sdk_tag_str = sdk_tag if isinstance(sdk_tag, str) else None
+    minor = ".".join(DART_VERSION.split(".")[:2])
+
+    reviews: dict[str, tuple[DependencyIdentity, str]]
+    if DART_VERSION == "3.13.3" and BOOTSTRAP_SDK_TAG == REVIEWED_BOOTSTRAPS["3.13"][0]:
+        reviews = REVIEWED_EXCLUSIONS
+        if sdk_tag_str != BOOTSTRAP_SDK_TAG:
+            errors.append(
+                "Dart bootstrap changed: "
+                f"expected {BOOTSTRAP_SDK_TAG!r}, got {sdk_tag!r}"
+            )
+    else:
+        try:
+            expected_tag = bootstrap_for_version(DART_VERSION, sdk_tag_str)[0]
+        except ValueError as exc:
+            errors.append(str(exc))
+            expected_tag = BOOTSTRAP_SDK_TAG
+            reviews = REVIEWED_EXCLUSIONS
+        else:
+            if minor in REVIEWED_BOOTSTRAPS and sdk_tag_str != expected_tag:
+                errors.append(
+                    "Dart bootstrap changed: "
+                    f"expected {expected_tag!r}, got {sdk_tag!r}"
+                )
+            reviews = reviewed_exclusions_for_bootstrap(DART_VERSION, sdk_tag_str)
+
+    # For modern >=3.14 releases, verify devtools CIPD dynamically against vars.
+    if not is_legacy_dart_313(DART_VERSION) and "sdk/third_party/devtools" in reviews:
+        devtools_rev = variables.get("devtools_rev")
+        if isinstance(devtools_rev, str) and devtools_rev:
+            devtools_identity, devtools_reason = reviews["sdk/third_party/devtools"]
+            if devtools_identity.packages:
+                reviews["sdk/third_party/devtools"] = (
+                    cipd_identity(
+                        devtools_identity.packages[0][0],
+                        f"git_revision:{devtools_rev}",
+                        devtools_identity.condition,
+                    ),
+                    devtools_reason,
+                )
+
     git_sources: list[GitSource] = []
     active_reviews: set[str] = set()
+    legacy = is_legacy_dart_313(DART_VERSION)
 
     for destination, dependency in active_dependencies(namespace):
         dep_type = (
@@ -639,41 +705,76 @@ def render(deps_path: Path) -> str:
             else "git"
         )
         if dep_type == "cipd":
-            validate_reviewed_exclusion(destination, dependency, reviews)
+            exact = legacy or destination in {
+                "sdk/tools/sdks/dart-sdk",
+                "sdk/third_party/devtools",
+            }
+            try:
+                validate_reviewed_exclusion(
+                    destination, dependency, reviews, exact_revision=exact
+                )
+            except ValueError as exc:
+                errors.append(str(exc))
             active_reviews.add(destination)
             if destination == "sdk/third_party/devtools":
-                revision = str(variables["devtools_rev"])
-                git_sources.append(
-                    GitSource(
-                        "DEVTOOLS_SHARED",
-                        "https://github.com/flutter/devtools",
-                        revision,
-                        f"dart-dep-devtools-shared-{revision[:8]}.tar.gz",
-                        "third_party/devtools/devtools_shared",
-                        "packages/devtools_shared",
+                if "devtools_rev" not in variables:
+                    errors.append("missing devtools_rev variable in DEPS")
+                else:
+                    revision = str(variables["devtools_rev"])
+                    git_sources.append(
+                        GitSource(
+                            "DEVTOOLS_SHARED",
+                            "https://github.com/flutter/devtools",
+                            revision,
+                            f"dart-dep-devtools-shared-{revision[:8]}.tar.gz",
+                            "third_party/devtools/devtools_shared",
+                            "packages/devtools_shared",
+                        )
                     )
-                )
         elif dep_type == "git":
             if destination in reviews:
-                validate_reviewed_exclusion(destination, dependency, reviews)
+                try:
+                    validate_reviewed_exclusion(
+                        destination, dependency, reviews, exact_revision=legacy
+                    )
+                except ValueError as exc:
+                    errors.append(str(exc))
                 active_reviews.add(destination)
             else:
-                git_sources.append(git_source(destination, dependency))
+                try:
+                    git_sources.append(git_source(destination, dependency))
+                except ValueError as exc:
+                    errors.append(str(exc))
         else:
-            raise ValueError(f"unsupported DEPS type {dep_type!r} at {destination}")
+            errors.append(f"unsupported DEPS type {dep_type!r} at {destination}")
 
     stale_reviews = sorted(set(reviews) - active_reviews)
-    if stale_reviews:
-        raise ValueError(
+    if stale_reviews and legacy:
+        errors.append(
             "DEPS exclusion audit is out of date; "
             f"no-longer-active={stale_reviews}"
         )
+    elif stale_reviews:
+        required_modern = {"sdk/tools/sdks/dart-sdk", "sdk/third_party/devtools"}
+        missing_required = sorted(set(stale_reviews) & required_modern)
+        if missing_required:
+            errors.append(
+                "DEPS exclusion audit is out of date; "
+                f"no-longer-active={missing_required}"
+            )
 
     identifiers: dict[str, GitSource] = {}
     for source in git_sources:
         if source.identifier in identifiers:
-            raise ValueError(f"duplicate source identifier {source.identifier}")
+            errors.append(f"duplicate source identifier {source.identifier}")
+            continue
         identifiers[source.identifier] = source
+
+    if errors:
+        if len(errors) == 1:
+            raise ValueError(errors[0])
+        joined = "\n".join(f"  - {item}" for item in errors)
+        raise ValueError(f"{len(errors)} DEPS generation blocker(s):\n{joined}")
 
     lines = [BEGIN]
     for identifier, source in sorted(identifiers.items()):
@@ -744,7 +845,7 @@ def obtain_deps(
     return deps_path, temporary
 
 
-def update_ebuild(generated: str, check: bool) -> int:
+def update_ebuild(generated: str, check: bool, sdk_tag: str | None = None) -> int:
     existing = EBUILD.read_text()
     pattern = re.compile(
         rf"^{re.escape(BEGIN)}$.*?^{re.escape(END)}$",
@@ -752,8 +853,8 @@ def update_ebuild(generated: str, check: bool) -> int:
     )
     replacement, count = pattern.subn(generated, existing)
     # The source ebuild must use the SDK seed reviewed for the target DEPS.
-    _, bootstrap_pv, upstream_version, _ = bootstrap_for_version(DART_VERSION)
-    bootstrap_slot = ".".join(DART_VERSION.split(".")[:2])
+    bootstrap_slot, entry = bootstrap_slot_and_entry(DART_VERSION, sdk_tag)
+    _, bootstrap_pv, upstream_version, _ = entry
     if "dev-lang/dart-bootstrap-bin" in replacement:
         replacement, atom_count = re.subn(
             r"(?m)^(\s*)=dev-lang/dart-bootstrap-bin-[^\s]+$",
@@ -806,10 +907,6 @@ def main() -> int:
         DART_VERSION = args.version
     if args.ebuild_revision is not None:
         DART_EBUILD_REVISION = args.ebuild_revision
-    reviewed_tag = bootstrap_for_version(DART_VERSION)[0]
-    if args.bootstrap_sdk_tag and args.bootstrap_sdk_tag != reviewed_tag:
-        parser.error("bootstrap SDK tag differs from reviewed stable-release pin")
-    BOOTSTRAP_SDK_TAG = reviewed_tag
 
     if args.version:
         SDK_DEPS_URL = (
@@ -829,7 +926,14 @@ def main() -> int:
 
     deps_path, temporary = obtain_deps(args.sdk_tree)
     try:
-        return update_ebuild(render(deps_path), args.check)
+        namespace = load_deps(deps_path)
+        raw_tag = namespace["vars"].get("sdk_tag")  # type: ignore[index]
+        sdk_tag = raw_tag if isinstance(raw_tag, str) else None
+        reviewed_tag = bootstrap_for_version(DART_VERSION, sdk_tag)[0]
+        if args.bootstrap_sdk_tag and args.bootstrap_sdk_tag != reviewed_tag:
+            parser.error("bootstrap SDK tag differs from reviewed stable-release pin")
+        BOOTSTRAP_SDK_TAG = reviewed_tag
+        return update_ebuild(render(deps_path), args.check, sdk_tag)
     finally:
         if temporary is not None:
             temporary.cleanup()
