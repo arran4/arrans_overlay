@@ -1,0 +1,26 @@
+Title: Local Corretto JDK packaging retired
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-09
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: dev-java/corretto-bin
+
+This overlay no longer maintains Amazon Corretto JDK binaries.
+
+GURU has packages under the same dev-java/corretto-bin atom,
+including Java 25. At the time of this notice the GURU Java 25
+package is older than the final local version, so it is not
+necessarily an equivalent security or feature update.
+
+Before removing the local JDK, select a maintained Java provider
+that meets your applications' Java version and security needs.
+
+  emerge --ask --pretend --verbose dev-java/corretto-bin:25::guru
+  java-config --list-available-vms
+
+Do not force a downgrade simply to change repositories. Check
+available Gentoo Java 25 providers and select the appropriate
+system and per-user JVM using java-config. Verify Java workloads
+and review reverse dependencies before unmerging the old JDK.
+
+The package atom is unchanged in GURU; no package move is needed.
