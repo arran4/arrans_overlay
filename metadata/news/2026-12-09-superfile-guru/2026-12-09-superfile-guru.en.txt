@@ -1,0 +1,25 @@
+Title: Superfile binary packaging retired
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-09
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-misc/superfile-bin
+
+GURU provides a source-built Superfile at the same stable
+upstream version as the old binary package in this overlay.
+
+Ensure GURU is synced and review the Go build requirements:
+
+  emerge --ask --pretend --verbose app-misc/superfile::guru
+
+Install the source package and verify that spf starts, reads
+your configuration and can manage files as expected. The
+executable moves from /opt/bin to /usr/bin. Then review removal:
+
+  emerge --deselect app-misc/superfile-bin
+  emerge --ask --depclean
+
+The binary and source packages may coexist, so this is a
+manual migration. GURU's package is keyworded for amd64 only;
+arm64 users need a locally maintained fallback or an official
+upstream binary. Preserve your existing configuration.

@@ -1,1 +1,2 @@
 move app-misc/lemmy_notify-appimage net-im/lemmy-notify-appimage
+move app-emulation/quickemu-bin app-emulation/quickemu

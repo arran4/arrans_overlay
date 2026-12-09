@@ -1,0 +1,26 @@
+Title: Quickemu package moves to GURU
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-09
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-emulation/quickemu-bin
+Display-If-Installed: app-emulation/quickemu
+
+GURU maintains Quickemu from source at the same upstream version
+as the former package in this overlay. The old name included
+-bin, although the package installed the upstream scripts.
+
+Portage package updates move the old atom to the new name.
+Ensure GURU is synced. Review the Python, QEMU and architecture
+requirements before reinstalling:
+
+  emerge --ask --pretend --verbose app-emulation/quickemu::guru
+  emerge --ask --oneshot app-emulation/quickemu::guru
+
+If both atoms are installed, resolve the duplicate safely
+before reinstalling. Preserve existing virtual machine images
+and configurations and test your VMs with the replacement.
+
+The GURU package is keyworded for amd64 and Python 3.13 in the
+version checked. Users of other architectures or Python
+versions may need a locally maintained fallback.
