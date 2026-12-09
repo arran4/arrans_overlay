@@ -1,0 +1,21 @@
+Title: Quickshell package moves to GURU
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-09
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: gui-apps/quickshell
+
+The Quickshell desktop-widget toolkit is maintained in GURU.
+This overlay no longer maintains a separate copy.
+
+The package atom is unchanged. Ensure GURU is synced and
+review the replacement package and enabled USE flags:
+
+  emerge --ask --pretend --verbose gui-apps/quickshell::guru
+
+After installing the GURU build, test your desktop shell,
+Caelestia configuration, global shortcuts, screen capture,
+status tray and session locking before relying on it.
+
+Existing configuration is not removed. If the replacement
+does not work, retain a known-good desktop session.
