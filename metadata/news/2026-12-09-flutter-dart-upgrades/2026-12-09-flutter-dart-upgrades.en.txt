@@ -1,0 +1,33 @@
+Title: Coordinated Flutter and Dart SDK upgrades
+Author: Arran <gentoo@arran4.com>
+Posted: 2026-12-09
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: dev-lang/flutter
+
+The source-built Flutter SDK now has more restrictive Dart SDK
+dependencies to prevent incompatible Dart upgrades from breaking
+Flutter's development tools.
+
+Flutter 3.47.8-r1 requires Dart 3.13.7 or a compatible later 3.13
+release. Flutter 3.50.2 requires Dart 3.14.2 or a compatible later
+3.14 release.
+
+Users should normally update Flutter and Dart together as part of
+their regular world update:
+
+    emerge --ask --update --deep --newuse @world
+
+Updating Dart independently may produce a dependency conflict if
+the installed Flutter version requires an older Dart release.
+
+Users intentionally retaining an older Flutter release should
+also retain a compatible Dart SDK. Do not override dependency
+conflicts to force an incompatible SDK upgrade.
+
+The virtual/dart package now uses version-specific subslots.
+Compatible Dart patch-version upgrades may consequently trigger
+a rebuild of the Flutter package to regenerate its tools snapshot.
+
+No manual migration of Flutter projects, configuration files or
+per-user caches is required.
