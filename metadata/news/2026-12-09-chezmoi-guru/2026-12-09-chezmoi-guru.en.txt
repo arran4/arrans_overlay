@@ -1,0 +1,27 @@
+Title: Chezmoi binary packaging retired
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-09
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-admin/chezmoi-bin
+
+GURU maintains a newer source-built Chezmoi package. The local
+binary package is retired. The new package installs chezmoi in
+/usr/bin rather than /opt/bin.
+
+Ensure GURU is synced and review the source build requirements,
+including the Go version and supported architecture:
+
+  emerge --ask --pretend --verbose app-admin/chezmoi::guru
+
+Install and test the replacement with your existing dotfiles
+and configuration before removing the old package:
+
+  emerge --deselect app-admin/chezmoi-bin
+  emerge --ask --depclean
+
+Review the removal list. The existing source and binary atoms
+may coexist, so no automatic package move is applied. GURU's
+package has fewer keyworded architectures than the old package.
+If no suitable package is available, use a verified upstream
+release or keep a locally maintained ebuild.
