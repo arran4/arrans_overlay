@@ -308,6 +308,11 @@ jobs:
               # matching Wayland upgrade for the KLookup CI job only.
               if cp == "dev-libs/wayland" and "app-misc/klookup-" in os.environ.get("PKG", ""):
                   continue
+              # The AppImage native payload links to libwayland-client.
+              # The CI stage3 may need an upgrade from the older Wayland
+              # library and scanner instead of masking both.
+              if cp == "dev-libs/wayland" and "games-util/epic-games-launcher-appimage-" in os.environ.get("PKG", ""):
+                  continue
               matches = vardb.match(cp)
               if not matches or vercmp(catpkgsplit(matches[-1])[2], boundary) < 0:
                   if cp == "dev-lang/perl":
@@ -459,6 +464,7 @@ jobs:
             echo "The following packages failed to build, install, or pass pkgcheck: $FAILED_PACKAGES"
             exit 1
           fi
+
           INNEREOF
           sed -i 's/exit/exit/g' test_packages.sh
 
@@ -466,6 +472,13 @@ jobs:
           docker cp test_packages.sh gentoo:/tmp/test_packages.sh
           docker exec gentoo /tmp/test_packages.sh \
             "$PACKAGE" "$SOURCE_TARGET"
+
+      - name: Smoke test installed Epic AppImage
+        if: ${{ startsWith(matrix.package, '=games-util/epic-games-launcher-appimage-') }}
+        run: |
+          # The CI container has no FUSE device; the smoke script uses the
+          # AppImage runtime's extract-and-run mode for actual ELF execution.
+          docker exec gentoo python3 /var/db/repos/arrans-overlay/.github/scripts/epic_appimage_smoke.py
 
       - name: Collect Gentoo build logs
         if: always()
