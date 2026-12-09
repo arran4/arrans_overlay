@@ -1,0 +1,29 @@
+Title: Stability Matrix package retired
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-09
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-misc/stability-matrix-appimage
+
+This overlay no longer maintains Stability Matrix. The package
+has had recurring installation and launch problems, and the
+current ebuild has not been verified on a working Gentoo desktop.
+
+Upstream provides a standalone Linux AppImage in a ZIP archive.
+Download it from the official project releases:
+
+  https://github.com/LykosAI/StabilityMatrix/releases
+
+Extract the ZIP into a user-writable directory and follow the
+official installation instructions. Recent releases use FUSE 3;
+the AppImage can also be run in extract-and-run mode.
+
+Back up and preserve your existing data, models, settings and
+workflows before switching. Verify the standalone application
+opens your data before removing the overlay package:
+
+  emerge --deselect app-misc/stability-matrix-appimage
+  emerge --ask --depclean
+
+Review the proposed removal list before accepting. No Flatpak
+distribution has been verified as a supported replacement.
