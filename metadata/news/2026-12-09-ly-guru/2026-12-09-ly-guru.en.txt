@@ -1,0 +1,26 @@
+Title: Ly display manager moves to GURU
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-09
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: sys-apps/ly
+Display-If-Installed: x11-misc/ly
+
+GURU maintains the Ly terminal-based display manager under
+x11-misc/ly. The local sys-apps/ly package has been retired.
+
+Portage package updates move the old atom to the new name.
+Before updating, ensure another console or login session is
+available and back up /etc/ly. Check the new service and PAM
+configuration. The GURU package provides templated systemd
+units and an OpenRC service; the installed service name and
+configuration may differ from older versions.
+
+Review the migration before installing:
+
+  emerge --ask --pretend --verbose x11-misc/ly::guru
+  emerge --ask --oneshot x11-misc/ly::guru
+
+If both atoms are installed, resolve duplicate ownership before
+reinstalling. Verify login, session startup and a recovery TTY.
+Do not change or restart your display manager automatically.
