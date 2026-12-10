@@ -1,0 +1,23 @@
+Title: ESP Python helpers moved to Gentoo
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-09
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: dev-python/pygdbmi
+Display-If-Installed: dev-python/esp-pylib
+
+Gentoo now supplies pygdbmi and esp-pylib. The local copies
+are retired in favour of the official packages.
+
+These packages keep their existing atoms. Review the change:
+
+  emerge --ask --pretend --verbose dev-python/pygdbmi::gentoo
+  emerge --ask --pretend --verbose dev-python/esp-pylib::gentoo
+
+Gentoo supports Python 3.12 through 3.15 in the versions checked.
+Users requiring Python 3.10 or 3.11 must review compatibility.
+Pygdbmi now depends on GDB; esp-pylib has additional dependencies.
+Reinstall using the Gentoo repository after checking resolution.
+
+This does not retire ESP-IDF or its other dependencies. The
+existing ESP-IDF integration requires separate validation.
