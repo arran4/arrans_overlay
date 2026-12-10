@@ -9,7 +9,7 @@ inherit cmake
 DESCRIPTION="KDE Plasma 6 lookup tool with search providers"
 HOMEPAGE="https://github.com/arran4/klookup"
 SRC_URI="
-	https://github.com/arran4/klookup/archive/refs/tags/v0.1.3.tar.gz
+	https://github.com/arran4/klookup/archive/refs/tags/v0.1.4.tar.gz
 		-> ${P}.tar.gz
 "
 S="${WORKDIR}/klookup-${PV}"
@@ -26,7 +26,7 @@ BDEPEND="
 "
 DEPEND="
 	dev-qt/qtbase:6[dbus,gui,network,widgets]
-	dev-qt/qtdeclarative:6
+	dev-qt/qtdeclarative:6[widgets]
 	kde-frameworks/kcoreaddons:6
 	kde-frameworks/kconfig:6
 	kde-frameworks/kdbusaddons:6
