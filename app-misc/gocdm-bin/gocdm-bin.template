@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # Shared local recipe for versioned ebuild symlinks.
-# The .template suffix keeps the 9999 placeholder out of Portage's package list.
+# This binary-only package has no live build; versioned links supply PV.
 EAPI=8
 
 DESCRIPTION="Terminal-based Linux session selector and PAM-aware login manager"
@@ -22,8 +22,9 @@ LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="~amd64 ~arm64"
 RESTRICT="strip"
+REQUIRED_USE="elibc_glibc"
 RDEPEND="
-	sys-libs/glibc
+	elibc_glibc? ( sys-libs/glibc )
 	sys-libs/pam
 "
 

@@ -13,7 +13,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/app-misc-gocdm-bin-update.yaml'
-      - 'app-misc/gocdm-bin/gocdm-bin-9999.ebuild.template'
+      - 'app-misc/gocdm-bin/gocdm-bin.template'
 
 env:
   ecn: app-misc
@@ -47,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           ebuild_dir=app-misc/gocdm-bin
-          template=$ebuild_dir/gocdm-bin-9999.ebuild.template
+          template=$ebuild_dir/gocdm-bin.template
           [[ -f "$template" && ! -L "$template" ]]
           release=$(gh api repos/arran4/gocdm/releases/latest)
           tag=$(jq -er '.tag_name' <<< "$release")

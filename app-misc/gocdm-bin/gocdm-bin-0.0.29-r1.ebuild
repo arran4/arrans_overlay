@@ -1,1 +1,1 @@
-gocdm-bin-9999.ebuild.template
+gocdm-bin.template
