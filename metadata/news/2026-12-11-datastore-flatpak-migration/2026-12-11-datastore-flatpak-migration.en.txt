@@ -1,0 +1,54 @@
+Title: Flutter Google Datastore moves to Flatpak
+Author: Arran <gentoo@arran4.com>
+Posted: 2026-12-11
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-misc/flutter-google-datastore-appimage
+
+The app-misc/flutter-google-datastore-appimage package and its automatic
+update workflow have been retired from this overlay. Flutter Google
+Datastore is now distributed as a signed Flatpak in Arran's repository:
+
+    https://arran4.github.io/flatpak-repo/
+
+This is the migration path for AppImage packages as verified Flatpak
+replacements become available. Other binary packages are not being
+retired simply because a Flatpak version exists.
+
+On Gentoo, install Flatpak 1.17.1 or newer and ensure that OSTree has
+its archive USE flag enabled for OCI image imports. With gentoolkit:
+
+    sudo euse -E -p dev-util/ostree archive
+    sudo emerge --ask sys-apps/flatpak dev-util/ostree
+
+As your normal user, add Flathub for runtime dependencies and add the
+signed Arran Flatpak repository:
+
+    flatpak remote-add --user --if-not-exists flathub \
+      https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak remote-add --user --if-not-exists arran4-flatpak \
+      https://arran4.github.io/flatpak-repo/arran4-flatpak.flatpakrepo
+
+Install the replacement:
+
+    flatpak install --user arran4-flatpak \
+      com.arran4.flutter.googledatastoreui.flutter_google_datastore//stable
+
+    flatpak update --user --appstream arran4-flatpak
+    flatpak run \
+      com.arran4.flutter.googledatastoreui.flutter_google_datastore
+
+Do not disable signature verification. The Flatpak is currently
+available for x86_64. Back up your existing settings and verify that
+the Flatpak opens and can access your Datastore project or emulator
+before removing the AppImage. The sandbox uses separate application
+data; existing credentials and settings may need to be configured
+again.
+
+After verifying the replacement, remove the old package as root:
+
+    emerge --deselect app-misc/flutter-google-datastore-appimage
+    emerge --ask --depclean app-misc/flutter-google-datastore-appimage
+
+Existing installations are not removed automatically. Future updates
+to the Flatpak are installed with flatpak update --user.
