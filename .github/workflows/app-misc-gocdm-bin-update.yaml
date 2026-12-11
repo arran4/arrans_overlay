@@ -13,7 +13,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/app-misc-gocdm-bin-update.yaml'
-      - 'scripts/gocdm-bin.ebuild.in'
+      - 'app-misc/gocdm-bin/gocdm-bin-9999.ebuild.template'
 
 env:
   ecn: app-misc
@@ -47,7 +47,8 @@ jobs:
         run: |
           set -euo pipefail
           ebuild_dir=app-misc/gocdm-bin
-          template=scripts/gocdm-bin.ebuild.in
+          template=$ebuild_dir/gocdm-bin-9999.ebuild.template
+          [[ -f "$template" && ! -L "$template" ]]
           release=$(gh api repos/arran4/gocdm/releases/latest)
           tag=$(jq -er '.tag_name' <<< "$release")
           if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -60,8 +61,10 @@ jobs:
             jq -e --arg asset "$asset" 'any(.assets[]; .name == $asset)' <<< "$release" >/dev/null
           done
 
-          # Use the same recipe for every release; retain the latest revision
-          # if it already matches. A recipe change requires a new revision.
+          # Existing versioned links resolve the shared recipe in place.
+          # Recipe changes MUST be accompanied by a versioned -rN rename
+          # in the same review; the updater cannot infer revisions from
+          # identical symlink targets. New releases need only a new link.
           shopt -s nullglob
           latest_revision=-1
           latest_file=''
@@ -76,7 +79,7 @@ jobs:
               latest_file=$file
             fi
           done
-          if [[ -n "$latest_file" ]] && cmp -s "$template" "$latest_file"; then
+          if [[ -n "$latest_file" && -L "$latest_file" ]] && [[ "$(readlink "$latest_file")" == "${template##*/}" ]]; then
             echo "Recipe already current: $latest_file"
             exit 0
           fi
@@ -93,7 +96,7 @@ jobs:
             asset="gocdm_${version}_linux_${arch}.tar.gz"
             g2 manifest upsert-from-url "https://github.com/arran4/gocdm/releases/download/$tag/$asset" "gocdm-bin-$version-$asset" "$scratch/Manifest"
           done
-          cp "$template" "$ebuild_dir/gocdm-bin-$next_version.ebuild"
+          ln -s "${template##*/}" "$ebuild_dir/gocdm-bin-$next_version.ebuild"
           mv "$scratch/Manifest" "$ebuild_dir/Manifest"
           echo "generated_tag=$tag" >> "$GITHUB_OUTPUT"
 
