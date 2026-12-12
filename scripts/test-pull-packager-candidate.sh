@@ -10,10 +10,27 @@ scratch=$(mktemp -d)
 master=
 trap 'if [[ -n "$master" ]]; then docker rm -v "$master" >/dev/null; fi; rm -rf "$scratch"' EXIT
 
+for package in "$@"; do
+  [[ "$package" =~ ^[a-z0-9-]+/[a-z0-9-]+$ ]]
+done
+find "$candidate" -type f -print0 > "$scratch/candidate-files"
+while IFS= read -r -d '' file; do
+  permitted=false
+  for package in "$@"; do
+    if [[ "$file" == "$candidate/$package/"* ]]; then
+      permitted=true
+      break
+    fi
+  done
+  if [[ "$permitted" != true ]]; then
+    printf 'File outside the receiver allowlist: %s\n' "${file#"$candidate/"}" >&2
+    exit 1
+  fi
+done < "$scratch/candidate-files"
+
 # Check the intended packages only. The checkout belongs to the read-only
 # verification job, which may install the staged files into this checkout.
 for package in "$@"; do
-  [[ "$package" =~ ^[a-z0-9-]+/[a-z0-9-]+$ ]]
   if [[ ! -d "$candidate/$package" ]]; then continue; fi
   name=${package##*/}
   ebuilds=()
