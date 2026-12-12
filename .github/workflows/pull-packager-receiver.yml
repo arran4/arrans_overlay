@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pull-packager-gentoo-receiver
+  group: ${{ github.event_name == 'pull_request' && format('pull-packager-gentoo-receiver-pr-{0}', github.event.pull_request.number) || 'pull-packager-gentoo-receiver' }}
   cancel-in-progress: false
 
 jobs:
