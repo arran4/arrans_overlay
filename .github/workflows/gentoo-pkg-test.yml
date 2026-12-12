@@ -320,7 +320,20 @@ jobs:
           FAILED_PACKAGES=""
           echo "Running pkgcheck on $PKG"
           CP=$(python3 -c "import portage; print(portage.dep.Atom(\"$PKG\").cp)")
-          if ! pkgcheck scan --net --exit error /var/db/repos/arrans-overlay/${CP}; then
+          PKGCHECK_ARGS=(--net --exit error)
+          if [[ "$CP" == "app-misc/gocdm-bin" ]]; then
+            # The upstream PAM-enabled archives require glibc. Keep the
+            # ebuild's REQUIRED_USE guard; musl is intentionally unsupported.
+            # An overlay cannot mask packages in the master's musl profiles.
+            # Exclude only those profiles for this package's QA scan.
+            musl_profiles=$(awk '$1 ~ /^(amd64|arm64)$/ && $2 ~ /(^|\/)musl(\/|$)/ {print "-" $2}' \
+              /var/db/repos/gentoo/profiles/profiles.desc | paste -sd, -)
+            if [[ -n "$musl_profiles" ]]; then
+              PKGCHECK_ARGS+=(--profiles="-exp,$musl_profiles")
+              echo "GoCDM QA: excluding unsupported musl profiles: $musl_profiles"
+            fi
+          fi
+          if ! pkgcheck scan "${PKGCHECK_ARGS[@]}" "/var/db/repos/arrans-overlay/${CP}"; then
             echo "pkgcheck failed for $PKG"
             FAILED_PACKAGES="$FAILED_PACKAGES $PKG (pkgcheck)"
           fi
