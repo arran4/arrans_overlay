@@ -24,14 +24,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # This merged revision contains the Gentoo receiver. It builds with tagged
-      # Go dependencies until a released Pull Packager executable includes it.
+      # v0.1.10 is the first tagged release with the Gentoo receiver.
       - uses: arran4/pull-packager@1c05899a3f49c61f06dc974bc543a6f023a91cd3
         with:
           mode: pull
           target: ebuild
           publish-mode: stage
-          build-from-source: 'true'
+          version: v0.1.10
           config: .pull-packager-receiver.txtar
           output: candidate
       - id: inspect
@@ -85,7 +84,7 @@ jobs:
           mode: publish
           target: ebuild
           publish-mode: create-pr
-          build-from-source: 'true'
+          version: v0.1.10
           output: ${{ runner.temp }}/gentoo-candidate
           verified-base: ${{ needs.stage.outputs.base }}
           verification-result: ${{ needs.verify.result }}
