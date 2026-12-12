@@ -1,4 +1,4 @@
-# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.50 Github Binary Release current.config 2026-11-15 11:29:33 +0000 UTC
+# Retained package-specific updater; deliberately not managed by current.config.
 
 name: app-misc/gocdm-bin update
 
@@ -10,23 +10,14 @@ on:
     - cron: '42 8 * * *'
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - '.github/workflows/app-misc-gocdm-bin-update.yaml'
+      - 'app-misc/gocdm-bin/gocdm-bin.template'
 
 env:
   ecn: app-misc
   epn: gocdm-bin
-  description: "The Console Display Manager (Go Port)"
-  homepage: "https://github.com/arran4/gocdm"
-  github_owner: arran4
-  github_repo: gocdm
-  keywords: ~amd64 ~arm64
-  workflow_filename: app-misc-gocdm-bin-update.yaml
-  gocdm_binary_installed_name: 'gocdm'
-  gocdm_binary_archived_name_amd64: 'gocdm'
-  gocdm_release_name_amd64: 'gocdm_${version}_linux_amd64.tar.gz'
-  gocdm_binary_archived_name_arm64: 'gocdm'
-  gocdm_release_name_arm64: 'gocdm_${version}_linux_arm64.tar.gz'
 
 concurrency:
   group: ci-${{ github.workflow_ref }}
@@ -48,267 +39,66 @@ jobs:
       - name: Install g2
         uses: arran4/g2-action@v1.2
 
-      - name: Process each release
+      - name: Process latest stable release
         id: process_releases
         env:
-          DESCRIPTION: "The Console Display Manager (Go Port)"
-          HOMEPAGE: "https://github.com/arran4/gocdm"
-          LICENSE: "GNU General Public License v2.0"
-          KEYWORDS: "~amd64 ~arm64"
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          ebuild_dir="./${{ env.ecn }}/${{ env.epn }}"
-          mkdir -p "$ebuild_dir"
-          metadata_file="${ebuild_dir}/metadata.xml"
-          g2 metadata -m "gentoo@arran4.com:Arran Ubels:person" -u "github:arran4/gocdm" "$metadata_file"
-          declare -A releaseTypes=()
-          tags=$(GH_TOKEN="${{secrets.GITHUB_TOKEN}}" gh api "repos/${{ env.github_owner }}/${{ env.github_repo }}/releases" --jq '.[]? | select(type=="object" and has("tag_name")) | .tag_name')
-          # shellcheck disable=SC2086
-          for tag in $tags; do
-            version="${tag#v}"
-            if [ "${version}" = "${tag}" ]; then
-                echo "$version == $tag so there is no v removed skipping"
-                continue
-            fi
-            # shellcheck disable=SC2034
-            originalVersion="${version}"
-            if ! echo "${version}" | grep -E '^([0-9]+)\.([0-9]+)(\.([0-9]+))?(-r[0-9]+)?((_)(alpha|beta|rc|p)[0-9]*)*$'; then
-                echo "tag / $version doesn't match regexp; skipping"
-                continue
-            fi
-            # shellcheck disable=SC2001
-            releaseType="$(echo "${version}" | sed -n 's/^[^_]\+_\(alpha\|beta\|rc\|p[0-9]*\).*$/\1/p')"
-            if [[ ! -v releaseTypes[${releaseType:=release}] ]]; then
-                if [[ -v releaseTypes[release] ]]; then
-                  echo "Already have a newer main release: ${releaseTypes[release]}"
-                  continue
-                fi
-                releaseTypes[${releaseType:=release}]="${version}"
-            else
-                echo "Already have a newer ${releaseType:=release} release: ${releaseTypes[${releaseType:=release}]}"
-                continue
-            fi
-            tmp_ebuild_file="${ebuild_dir}/${{ env.epn }}-${version}.ebuild.tmp"
-
-              # shellcheck disable=SC2016
-              {
-                printf '%s\n' '# SPDX-License-Identifier: MIT'
-                emit_metadata_field() {
-                    local label=$1
-                    local value=$2
-                    local clean_value="${value//$'\r'/}"
-                    clean_value="${clean_value//$'\n'/ }"
-                    local tokens=()
-                    local len=${#clean_value}
-                    local i=0
-                    while [ $i -lt $len ]; do
-                        if [ "${clean_value:i:4}" = "\${P}" ]; then
-                            tokens+=("\${P}")
-                            i=$((i + 4))
-                        elif [ "${clean_value:i:5}" = "\${PV}" ]; then
-                            tokens+=("\${PV}")
-                            i=$((i + 5))
-                        elif [ "${clean_value:i:5}" = "\${PN}" ]; then
-                            tokens+=("\${PN}")
-                            i=$((i + 5))
-                        elif [ "${clean_value:i:9}" = "\${DEPEND}" ]; then
-                            tokens+=("\${DEPEND}")
-                            i=$((i + 9))
-                        else
-                            local c="${clean_value:i:1}"
-                            case "$c" in
-                                \"|\\|\`|\$)
-                                    tokens+=("\\$c")
-                                    ;;
-                                *)
-                                    tokens+=("$c")
-                                    ;;
-                            esac
-                            i=$((i + 1))
-                        fi
-                    done
-                    # KEYWORDS is strictly required by Gentoo QA policy (PG0101/PG0106)
-                    # to be defined at most once and never appended to.
-                    if [ "$label" = "KEYWORDS" ]; then
-                        local full_kw=""
-                        for tok in "${tokens[@]}"; do
-                            full_kw="${full_kw}${tok}"
-                        done
-                        printf '%s="%s"\n' "$label" "$full_kw"
-                        return 0
-                    fi
-                    local prefix="${label}+=\""
-                    local max_chunk=$((80 - ${#prefix} - 1))
-                    echo "${label}=\"\""
-                    [ -z "$value" ] && return 0
-                    local current_line=""
-                    local pending_after_space=""
-                    for tok in "${tokens[@]}"; do
-                        if [ $((${#current_line} + ${#pending_after_space} + ${#tok})) -le $max_chunk ]; then
-                            if [ "$tok" = " " ]; then
-                                current_line="${current_line}${pending_after_space} "
-                                pending_after_space=""
-                            else
-                                pending_after_space="${pending_after_space}${tok}"
-                            fi
-                        else
-                            if [ -n "$current_line" ]; then
-                                printf "%s%s\"\n" "$prefix" "$current_line"
-                                current_line=""
-                                if [ $((${#pending_after_space} + ${#tok})) -le $max_chunk ]; then
-                                    if [ "$tok" = " " ]; then
-                                        current_line="${pending_after_space} "
-                                        pending_after_space=""
-                                    else
-                                        pending_after_space="${pending_after_space}${tok}"
-                                    fi
-                                else
-                                    if [ "$label" = "SRC_URI" ]; then
-                                        if [ "$tok" = " " ]; then
-                                            printf "%s%s \"\n" "$prefix" "$pending_after_space"
-                                            pending_after_space=""
-                                            current_line=""
-                                        else
-                                            pending_after_space="${pending_after_space}${tok}"
-                                        fi
-                                    else
-                                        if [ -n "$pending_after_space" ]; then
-                                            printf "%s%s\"\n" "$prefix" "$pending_after_space"
-                                        fi
-                                        if [ "$tok" = " " ]; then
-                                            current_line=" "
-                                            pending_after_space=""
-                                        else
-                                            pending_after_space="$tok"
-                                        fi
-                                    fi
-                                fi
-                            else
-                                if [ "$label" = "SRC_URI" ]; then
-                                    if [ "$tok" = " " ]; then
-                                        printf "%s%s \"\n" "$prefix" "$pending_after_space"
-                                        pending_after_space=""
-                                        current_line=""
-                                    else
-                                        pending_after_space="${pending_after_space}${tok}"
-                                    fi
-                                else
-                                    if [ -n "$pending_after_space" ]; then
-                                        printf "%s%s\"\n" "$prefix" "$pending_after_space"
-                                    fi
-                                    if [ "$tok" = " " ]; then
-                                        current_line=" "
-                                        pending_after_space=""
-                                    else
-                                        pending_after_space="$tok"
-                                    fi
-                                fi
-                            fi
-                        fi
-                    done
-                    local final="${current_line}${pending_after_space}"
-                    if [ -n "$final" ]; then
-                        printf "%s%s\"\n" "$prefix" "$final"
-                    fi
-                }
-                emit_ebuild_assignment() {
-                    emit_metadata_field "$@"
-                }
-                # Shell helper to wrap provenance fields at exactly 80 chars
-                emit_provenance_field() {
-                    local label=$1
-                    local value=$2
-                    local prefix="#   ${label}: "
-                    local continuation
-                    local width
-                    printf -v continuation '%*s' "${#prefix}" ''
-                    continuation="#${continuation:1}"
-                    while :; do
-                        width=$((80 - ${#prefix}))
-                        if ((${#value} <= width)); then
-                            printf '%s%s\n' "$prefix" "$value"
-                            break
-                        fi
-                        printf '%s%s\n' "$prefix" "${value:0:width}"
-                        value=${value:width}
-                        prefix=$continuation
-                    done
-                }
-                echo '# Generated via:'
-                emit_provenance_field "repository" "${{ github.server_url }}/${{ github.repository }}"
-                emit_provenance_field "commit" "${{ github.sha }}"
-                emit_provenance_field "workflow" ".github/workflows/${{ env.workflow_filename }}"
-                echo 'EAPI=8'
-                emit_metadata_field "DESCRIPTION" "$DESCRIPTION"
-                emit_metadata_field "HOMEPAGE" "$HOMEPAGE"
-                src_uri_val=""
-                src_uri_val+=" amd64? (  "
-                src_uri_val+=" https://github.com/${{ env.github_owner }}/${{ env.github_repo }}/releases/download/${tag}/gocdm_${version}_linux_amd64.tar.gz "
-                src_uri_val+=" -> \${P}-gocdm_\${PV}_linux_amd64.tar.gz  )  "
-                src_uri_val+=" arm64? (  "
-                src_uri_val+=" https://github.com/${{ env.github_owner }}/${{ env.github_repo }}/releases/download/${tag}/gocdm_${version}_linux_arm64.tar.gz "
-                src_uri_val+=" -> \${P}-gocdm_\${PV}_linux_arm64.tar.gz  )  "
-                emit_metadata_field "SRC_URI" "$src_uri_val"
-                emit_metadata_field "LICENSE" "$LICENSE"
-                echo 'SLOT="0"'
-                emit_metadata_field "KEYWORDS" "$KEYWORDS"
-                                iuse_val=""
-                emit_metadata_field "IUSE" "$iuse_val"
-                echo ''
-                ruse_val=""
-                emit_metadata_field "REQUIRED_USE" "$ruse_val"
-                echo ''
-                rdepend_val=""
-                emit_metadata_field "RDEPEND" "$rdepend_val"
-                echo ''
-                echo 'S="${WORKDIR}"'
-                echo ''
-                echo 'src_unpack() {'
-                echo '	if use amd64; then'
-                echo "		unpack \"\${DISTDIR}/\${P}-gocdm_\${PV}_linux_amd64.tar.gz\" "\\
-                echo "			|| die \"Failed to unpack archive file\""
-                echo '	fi'
-                echo '	if use arm64; then'
-                echo "		unpack \"\${DISTDIR}/\${P}-gocdm_\${PV}_linux_arm64.tar.gz\" "\\
-                echo "			|| die \"Failed to unpack archive file\""
-                echo '	fi'
-                echo '}'
-                echo ''
-                echo 'src_install() {'
-                echo '	exeinto /opt/bin'
-                echo '	if use amd64; then'
-                echo '		newexe '\\
-                echo '			"${{ env.gocdm_binary_archived_name_amd64 }}" '\\
-                echo '			"${{ env.gocdm_binary_installed_name }}" '\\
-                echo '			|| die "Failed to install Binary"'
-                echo '	fi'
-                echo '	if use arm64; then'
-                echo '		newexe '\\
-                echo '			"${{ env.gocdm_binary_archived_name_arm64 }}" '\\
-                echo '			"${{ env.gocdm_binary_installed_name }}" '\\
-                echo '			|| die "Failed to install Binary"'
-                echo '	fi'
-                echo '}'
-              } > "$tmp_ebuild_file"
-              if next_version=$(g2 ebuild next-revision --inspect "$tmp_ebuild_file" "${ebuild_dir}" "${version}"); then
-                  next_ebuild_file="${ebuild_dir}/${{ env.epn }}-${next_version}.ebuild"
-                  echo "Content changed or new version for $version. Writing $next_ebuild_file"
-                  mv "$tmp_ebuild_file" "$next_ebuild_file"
-                  ebuild_file="$next_ebuild_file"
-              else
-                  echo "Matches existing ebuild. Skipping."
-                  rm -f "$tmp_ebuild_file"
-                  continue
-              fi
-              failed=0
-              if ! g2 manifest upsert-from-url "https://github.com/${{ env.github_owner }}/${{ env.github_repo }}/releases/download/${tag}/gocdm_${version}_linux_amd64.tar.gz" "${{ env.epn }}-${version}-gocdm_${version}_linux_amd64.tar.gz" "${ebuild_dir}/Manifest"; then failed=1; fi
-              if ! g2 manifest upsert-from-url "https://github.com/${{ env.github_owner }}/${{ env.github_repo }}/releases/download/${tag}/gocdm_${version}_linux_arm64.tar.gz" "${{ env.epn }}-${version}-gocdm_${version}_linux_arm64.tar.gz" "${ebuild_dir}/Manifest"; then failed=1; fi
-              if [ "$failed" -eq 1 ]; then
-                  echo "Failed to generate manifest for $tag. Skipping..."
-                  rm -f "$ebuild_file"
-                  continue
-              fi
-              echo "generated_tag=${tag}" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          ebuild_dir=app-misc/gocdm-bin
+          template=$ebuild_dir/gocdm-bin.template
+          [[ -f "$template" && ! -L "$template" ]]
+          release=$(gh api repos/arran4/gocdm/releases/latest)
+          tag=$(jq -er '.tag_name' <<< "$release")
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Unexpected stable release tag: $tag" >&2
+            exit 1
+          fi
+          version=${tag#v}
+          for arch in amd64 arm64; do
+            asset="gocdm_${version}_linux_${arch}.tar.gz"
+            jq -e --arg asset "$asset" 'any(.assets[]; .name == $asset)' <<< "$release" >/dev/null
           done
+
+          # Existing versioned links resolve the shared recipe in place.
+          # Recipe changes MUST be accompanied by a versioned -rN rename
+          # in the same review; the updater cannot infer revisions from
+          # identical symlink targets. New releases need only a new link.
+          shopt -s nullglob
+          latest_revision=-1
+          latest_file=''
+          for file in "$ebuild_dir/gocdm-bin-$version.ebuild" "$ebuild_dir/gocdm-bin-$version"-r[0-9]*.ebuild; do
+            [[ -f "$file" ]] || continue
+            revision=0
+            if [[ "$file" =~ -r([0-9]+)\.ebuild$ ]]; then
+              revision=${BASH_REMATCH[1]}
+            fi
+            if (( revision > latest_revision )); then
+              latest_revision=$revision
+              latest_file=$file
+            fi
+          done
+          if [[ -n "$latest_file" && -L "$latest_file" ]] && [[ "$(readlink "$latest_file")" == "${template##*/}" ]]; then
+            echo "Recipe already current: $latest_file"
+            exit 0
+          fi
+          next_version=$version
+          if (( latest_revision >= 0 )); then
+            next_version="$version-r$((latest_revision + 1))"
+          fi
+
+          # Stage both manifest entries before publishing the new recipe.
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          cp "$ebuild_dir/Manifest" "$scratch/Manifest"
+          for arch in amd64 arm64; do
+            asset="gocdm_${version}_linux_${arch}.tar.gz"
+            g2 manifest upsert-from-url "https://github.com/arran4/gocdm/releases/download/$tag/$asset" "gocdm-bin-$version-$asset" "$scratch/Manifest"
+          done
+          ln -s "${template##*/}" "$ebuild_dir/gocdm-bin-$next_version.ebuild"
+          mv "$scratch/Manifest" "$ebuild_dir/Manifest"
+          echo "generated_tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Deduplicate ebuilds
         run: |
@@ -466,11 +256,15 @@ jobs:
           action: 'lint -fail-severity error . ${{ env.ecn }}/${{ env.epn }}'
 
       - name: Commit and push changes
-        run: |
-          ebuild_dir="./${{ env.ecn }}/${{ env.epn }}"
-          git add "./${ebuild_dir}"
-          if git commit -m "Add ebuilds for new ${{ env.epn }} releases tag ${generated_tag}"; then
-            git pull --rebase &&
-            git push
-          fi || true
         if: steps.process_releases.outputs.generated_tag
+        env:
+          GENERATED_TAG: ${{ steps.process_releases.outputs.generated_tag }}
+        run: |
+          set -euo pipefail
+          git add app-misc/gocdm-bin
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m "Update gocdm-bin for ${GENERATED_TAG}"
+          git pull --rebase
+          git push

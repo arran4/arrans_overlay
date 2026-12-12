@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# Shared local recipe for versioned ebuild symlinks.
+# This binary-only package has no live build; versioned links supply PV.
+EAPI=8
+
+DESCRIPTION="Terminal-based Linux session selector and PAM-aware login manager"
+HOMEPAGE="https://github.com/arran4/gocdm"
+MY_URI="${HOMEPAGE}/releases/download/v${PV}"
+SRC_URI="
+	amd64? (
+		${MY_URI}/gocdm_${PV}_linux_amd64.tar.gz ->
+			${P}-gocdm_${PV}_linux_amd64.tar.gz
+	)
+	arm64? (
+		${MY_URI}/gocdm_${PV}_linux_arm64.tar.gz ->
+			${P}-gocdm_${PV}_linux_arm64.tar.gz
+	)
+"
+S="${WORKDIR}"
+
+LICENSE="GPL-2"
+SLOT="0"
+KEYWORDS="~amd64 ~arm64"
+RESTRICT="strip"
+REQUIRED_USE="elibc_glibc"
+RDEPEND="
+	elibc_glibc? ( sys-libs/glibc )
+	sys-libs/pam
+"
+
+src_install() {
+	dobin gocdm
+	# Preserve existing getty overrides and scripts using this path.
+	dosym ../../usr/bin/gocdm /opt/bin/gocdm
+
+	dodoc README.md license.txt profile.sh
+	newdoc examples/cdmrc cdmrc.example
+
+	insinto /usr/share/gocdm/themes
+	doins themes/*
+}
+
+pkg_postinst() {
+	elog "GoCDM does not change getty, PAM or shell startup configuration."
+	elog "See ${EROOT}/usr/share/doc/${PF}/ and"
+	elog "https://arran4.github.io/gocdm/ for optional integration."
+
+	elog "GoCDM: optional systemd getty setup (test on an unused VT first)."
+	elog "Keep tty1 and a separate administrator session available."
+	elog "Verify the PAM login service and save any existing tty2 override."
+	elog "Run: sudo systemctl edit getty@tty2.service"
+	elog "Add the following service override:"
+	elog "  [Service]"
+	elog "  ExecStart="
+	elog "  ExecStart=-/opt/bin/gocdm -mode=login"
+	elog "  StandardInput=tty"
+	elog "  StandardOutput=tty"
+	elog "  StandardError=tty"
+	elog "  TTYPath=/dev/%I"
+	elog "  TTYReset=yes"
+	elog "  TTYVHangup=yes"
+	elog "  TTYVTDisallocate=yes"
+	elog "From the recovery session, run:"
+	elog "  sudo systemctl daemon-reload"
+	elog "  sudo systemctl restart getty@tty2.service"
+	elog "Switch to tty2 and test login and logout."
+	elog "Rollback before uninstall: restore the saved override or remove only"
+	elog "the new drop-in, then reload and restart getty@tty2.service."
+	elog "OpenRC setup is not yet validated upstream."
+	elog "Guide: https://arran4.github.io/gocdm/docs/login-manager/"
+	elog "Recovery: https://arran4.github.io/gocdm/docs/recovery/"
+}
