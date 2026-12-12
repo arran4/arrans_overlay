@@ -62,7 +62,9 @@ jobs:
         with:
           name: gentoo-candidate
           path: ${{ runner.temp }}/gentoo-candidate
-      - run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" app-misc/pull-packager-bin app-misc/mvcommon-bin
+      - run: >-
+          bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate"
+          app-misc/pull-packager-bin app-misc/mvcommon-bin app-text/header-bin app-misc/rntocase-bin
 
   publish:
     needs: [stage, verify]

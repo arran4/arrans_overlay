@@ -62,6 +62,23 @@ done
 cp /tmp/receiver-keywords /etc/portage/package.accept_keywords/pull-packager
 while read -r atom; do
   emerge --color=n --ask=n --oneshot --getbinpkg "$atom"
+  case "$atom" in
+    =app-text/header-bin-*)
+      test -x /usr/bin/header
+      version=${atom#=app-text/}
+      for doc in LICENSE README.md; do
+        test -n "$(find "/usr/share/doc/${version%%::*}" -name "$doc*" -print -quit)"
+      done
+      ;;
+    =app-misc/rntocase-bin-*)
+      test -x /usr/bin/rntocase
+      for command in rnacronym rnreverse rntocamel rntodarwin rntodelimited rntokebab rntolower \
+        rntolowerleading rntopascal rntosnake rntotitle rntoupper rntoupperleading rntrim; do
+        "/usr/bin/$command" --help >/dev/null
+      done
+      test -n "$(find /usr/share/man/man1 -name 'rntocase-acronym.1*' -print -quit)"
+      ;;
+  esac
 done < /tmp/receiver-atoms
 if grep -q '^=app-misc/pull-packager-bin-' /tmp/receiver-atoms; then
   /usr/bin/pull-packager help
