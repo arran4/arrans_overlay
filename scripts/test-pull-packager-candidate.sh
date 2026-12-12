@@ -84,4 +84,7 @@ if grep -q '^=app-misc/pull-packager-bin-' /tmp/receiver-atoms; then
   /usr/bin/pull-packager help
   command -v gh
 fi
+if grep -q '^=app-misc/mvcommon-bin-' /tmp/receiver-atoms; then
+  test -x /usr/bin/mvcommon
+fi
 PORTAGE
