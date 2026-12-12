@@ -7,6 +7,7 @@ on:
       - .github/workflows/pull-packager-receiver.yml
       - .pull-packager-receiver.txtar
       - scripts/test-pull-packager-candidate.sh
+      - scripts/test_receiver_candidate_scope.sh
   schedule:
     - cron: '41 4 * * *'
 
@@ -68,6 +69,7 @@ jobs:
         with:
           name: gentoo-candidate
           path: ${{ runner.temp }}/gentoo-candidate
+      - run: bash scripts/test_receiver_candidate_scope.sh
       - run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" app-misc/pull-packager-bin
 
   publish:
