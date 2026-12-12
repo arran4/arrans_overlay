@@ -70,7 +70,7 @@ jobs:
           name: gentoo-candidate
           path: ${{ runner.temp }}/gentoo-candidate
       - run: bash scripts/test_receiver_candidate_scope.sh
-      - run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" app-misc/pull-packager-bin
+      - run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" app-misc/pull-packager-bin app-misc/mvcommon-bin
 
   publish:
     needs: [stage, verify]

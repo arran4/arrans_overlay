@@ -1,4 +1,6 @@
 -- sources.txt --
 https://github.com/arran4/pull-packager
+https://github.com/arran4/mvcommon
 -- gentoo-packages.txt --
 app-misc/pull-packager-bin arran4/pull-packager
+app-misc/mvcommon-bin arran4/mvcommon
