@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 5837e3256a3f5a74b78aca10d8738d61303af6e6
+#   commit: 5ad45077463896937b49d4ba14bf6f6835e47fcb
 #   workflow: .github/workflows/app-misc-mvcommon-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -10,9 +10,9 @@ DESCRIPTION+="prefix"
 HOMEPAGE=""
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/arran4/mvcommon/releases/download/v1.0.9/mvcommon_1.0.9_linux_amd64.tar.gz "
+SRC_URI+="https://github.com/arran4/mvcommon/releases/download/v1.0.11/mvcommon_1.0.11_linux_amd64.tar.gz "
 SRC_URI+=" -> ${P}-mvcommon_${PV}_linux_amd64.tar.gz  )   arm64? (   "
-SRC_URI+="https://github.com/arran4/mvcommon/releases/download/v1.0.9/mvcommon_1.0.9_linux_arm64.tar.gz "
+SRC_URI+="https://github.com/arran4/mvcommon/releases/download/v1.0.11/mvcommon_1.0.11_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-mvcommon_${PV}_linux_arm64.tar.gz  )  "
 LICENSE=""
 LICENSE+="GNU General Public License v3.0"
