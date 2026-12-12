@@ -1,0 +1,99 @@
+name: Pull Packager Gentoo receiver
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/pull-packager-receiver.yml
+      - .pull-packager-receiver.txtar
+      - scripts/test-pull-packager-candidate.sh
+      - scripts/test_receiver_candidate_scope.sh
+  schedule:
+    - cron: '41 4 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pull-packager-gentoo-receiver-pr-{0}', github.event.pull_request.number) || 'pull-packager-gentoo-receiver' }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: >-
+      github.ref_name == github.event.repository.default_branch ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      base: ${{ steps.inspect.outputs.base }}
+      changed: ${{ steps.inspect.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # v0.1.10 is the first tagged release with the Gentoo receiver.
+      - uses: arran4/pull-packager@1c05899a3f49c61f06dc974bc543a6f023a91cd3
+        with:
+          mode: pull
+          target: ebuild
+          publish-mode: stage
+          version: v0.1.10
+          config: .pull-packager-receiver.txtar
+          output: candidate
+      - id: inspect
+        run: |
+          set -euo pipefail
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [[ -n "$(find candidate -type f -print -quit)" ]]; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.inspect.outputs.changed == 'true'
+        with:
+          name: gentoo-candidate
+          path: candidate/
+          if-no-files-found: error
+
+  verify:
+    needs: stage
+    if: needs.stage.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.stage.outputs.base }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: gentoo-candidate
+          path: ${{ runner.temp }}/gentoo-candidate
+      - run: bash scripts/test_receiver_candidate_scope.sh
+      - run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" app-misc/pull-packager-bin
+
+  publish:
+    needs: [stage, verify]
+    if: github.event_name != 'pull_request' && needs.verify.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.stage.outputs.base }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: gentoo-candidate
+          path: ${{ runner.temp }}/gentoo-candidate
+      - uses: arran4/pull-packager@1c05899a3f49c61f06dc974bc543a6f023a91cd3
+        with:
+          mode: publish
+          target: ebuild
+          publish-mode: create-pr
+          version: v0.1.10
+          output: ${{ runner.temp }}/gentoo-candidate
+          verified-base: ${{ needs.stage.outputs.base }}
+          verification-result: ${{ needs.verify.result }}
