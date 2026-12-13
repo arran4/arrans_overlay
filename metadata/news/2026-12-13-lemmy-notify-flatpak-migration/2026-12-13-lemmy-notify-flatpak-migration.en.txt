@@ -1,0 +1,55 @@
+Title: Lemmy Notify moves to Flatpak
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-13
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: net-im/lemmy-notify-appimage
+Display-If-Installed: app-misc/lemmy_notify-appimage
+Display-If-Installed: app-misc/lemmy-notify-appimage
+
+Lemmy Notify is now distributed through Arran's signed Flatpak
+repository. Both remaining AppImage ebuilds and their automatic update
+workflow have been retired. Existing installations are not automatically
+removed.
+
+    https://arran4.github.io/flatpak-repo/
+
+On Gentoo, install Flatpak 1.17.1 or newer and ensure OSTree has its
+archive USE flag enabled for OCI image imports. With gentoolkit:
+
+    sudo euse -E -p dev-util/ostree archive
+    sudo emerge --ask sys-apps/flatpak dev-util/ostree
+
+As your normal user, add Flathub for runtimes and Arran's signed remote:
+
+    flatpak remote-add --user --if-not-exists flathub \
+      https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak remote-add --user --if-not-exists arran4-flatpak \
+      https://arran4.github.io/flatpak-repo/arran4-flatpak.flatpakrepo
+
+Install and run the replacement (currently x86_64):
+
+    flatpak install --user arran4-flatpak \
+      com.arran4.lemmy.notification.lemmy_notify//stable
+    flatpak run com.arran4.lemmy.notification.lemmy_notify
+
+Do not disable signature verification. Back up your settings and check
+your accounts, tray icon and menu, notifications, and restart behavior
+before removing the AppImage. Flatpak uses separate application data;
+you may need to configure your accounts or credentials again.
+
+After confirming the replacement works, exit the old application and
+remove whichever old package atoms you have installed, as root:
+
+    emerge --deselect net-im/lemmy-notify-appimage
+    emerge --ask --depclean net-im/lemmy-notify-appimage
+
+For the old underscore variant, use app-misc/lemmy_notify-appimage
+instead. If you still have the historical hyphenated app-misc variant,
+use app-misc/lemmy-notify-appimage. If both variants are installed,
+review the proposed removal of each. Check any custom autostart or
+launcher entries that still refer to the old AppImage executable.
+
+Future Flatpak updates are available with:
+
+    flatpak update --user

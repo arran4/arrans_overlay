@@ -1,0 +1,13 @@
+Title: mvcommon now installs in /usr/bin
+Author: Arran +ai <gentoo@arran4.com>
+Posted: 2026-12-12
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-misc/mvcommon-bin
+
+Starting with app-misc/mvcommon-bin-1.0.11-r1, the mvcommon executable
+installs in /usr/bin. Update any script or service that refers directly to
+/opt/bin/mvcommon.
+
+Package updates now arrive through the verified Pull Packager receiver.
+The package name remains app-misc/mvcommon-bin.

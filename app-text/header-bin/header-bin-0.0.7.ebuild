@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 7f635259d799f95952701b8891ef81040983d1e0
+#   commit: bb612c5448843713a80f8379075a573d4aec83a3
 #   workflow: .github/workflows/app-text-header-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -11,11 +11,11 @@ HOMEPAGE=""
 HOMEPAGE+="https://github.com/arran4/header"
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/arran4/header/releases/download/v0.0.6/header_0.0.6_linux_amd64.tar.gz "
+SRC_URI+="https://github.com/arran4/header/releases/download/v0.0.7/header_0.0.7_linux_amd64.tar.gz "
 SRC_URI+=" -> ${P}-header_${PV}_linux_amd64.tar.gz  )   arm64? (   "
-SRC_URI+="https://github.com/arran4/header/releases/download/v0.0.6/header_0.0.6_linux_arm64.tar.gz "
+SRC_URI+="https://github.com/arran4/header/releases/download/v0.0.7/header_0.0.7_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-header_${PV}_linux_arm64.tar.gz  )   x86? (   "
-SRC_URI+="https://github.com/arran4/header/releases/download/v0.0.6/header_0.0.6_linux_386.tar.gz "
+SRC_URI+="https://github.com/arran4/header/releases/download/v0.0.7/header_0.0.7_linux_386.tar.gz "
 SRC_URI+=" -> ${P}-header_${PV}_linux_386.tar.gz  )  "
 LICENSE=""
 LICENSE+="MIT"
