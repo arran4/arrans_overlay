@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: abb4a89d286f4d7081336f4d3d1eb3b4c8e86d87
+#   commit: 213c6b829bb36fc7393b375396a3625a4d229832
 #   workflow: .github/workflows/app-misc-rntocase-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -10,9 +10,9 @@ DESCRIPTION+="kebab, darwin case and many more"
 HOMEPAGE=""
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/arran4/rntocase/releases/download/v0.3.4/rntocase_0.3.4_linux_amd64.tar.gz "
+SRC_URI+="https://github.com/arran4/rntocase/releases/download/v0.3.5/rntocase_0.3.5_linux_amd64.tar.gz "
 SRC_URI+=" -> ${P}-rntocase_${PV}_linux_amd64.tar.gz  )   arm64? (   "
-SRC_URI+="https://github.com/arran4/rntocase/releases/download/v0.3.4/rntocase_0.3.4_linux_arm64.tar.gz "
+SRC_URI+="https://github.com/arran4/rntocase/releases/download/v0.3.5/rntocase_0.3.5_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-rntocase_${PV}_linux_arm64.tar.gz  )  "
 LICENSE=""
 LICENSE+="GNU General Public License v3.0"
