@@ -8,6 +8,15 @@ on:
       - .pull-packager-receiver.txtar
       - scripts/test-pull-packager-candidate.sh
       - scripts/test_receiver_candidate_scope.sh
+      - scripts/receiver-package-scope.sh
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/pull-packager-receiver.yml
+      - .pull-packager-receiver.txtar
+      - scripts/receiver-package-scope.sh
+      - scripts/test-pull-packager-candidate.sh
+      - scripts/test_receiver_candidate_scope.sh
   schedule:
     - cron: '41 4 * * *'
 
@@ -70,7 +79,12 @@ jobs:
           name: gentoo-candidate
           path: ${{ runner.temp }}/gentoo-candidate
       - run: bash scripts/test_receiver_candidate_scope.sh
-      - run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" app-misc/pull-packager-bin app-misc/mvcommon-bin
+      - name: Verify configured package scope
+        run: |
+          set -euo pipefail
+          scope=$(bash scripts/receiver-package-scope.sh .pull-packager-receiver.txtar)
+          mapfile -t packages <<< "$scope"
+          bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" "${packages[@]}"
 
   publish:
     needs: [stage, verify]
