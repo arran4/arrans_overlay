@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: fb8e868a1ddf6ca7eae4956cfcd2e576293a2c87
+#   commit: 362aac6fa55fb359054987b899fb61ac64cb0ee7
 #   workflow: .github/workflows/app-misc-dua-cli-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -10,13 +10,13 @@ HOMEPAGE=""
 HOMEPAGE+="https://lib.rs/crates/dua-cli"
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/Byron/dua-cli/releases/download/v3.1.1/dua-v3.1.1-x86_64-unknown-linux-musl.tar.gz "
-SRC_URI+=" -> ${P}-dua-v3.1.1-x86_64-unknown-linux-musl.tar.gz  )   arm? (   "
-SRC_URI+="https://github.com/Byron/dua-cli/releases/download/v3.1.1/dua-v3.1.1-arm-unknown-linux-gnueabihf.tar.gz "
-SRC_URI+=" -> ${P}-dua-v3.1.1-arm-unknown-linux-gnueabihf.tar.gz  )   arm64? ( "
+SRC_URI+="https://github.com/Byron/dua-cli/releases/download/v3.2.0/dua-v3.2.0-x86_64-unknown-linux-musl.tar.gz "
+SRC_URI+=" -> ${P}-dua-v3.2.0-x86_64-unknown-linux-musl.tar.gz  )   arm? (   "
+SRC_URI+="https://github.com/Byron/dua-cli/releases/download/v3.2.0/dua-v3.2.0-arm-unknown-linux-gnueabihf.tar.gz "
+SRC_URI+=" -> ${P}-dua-v3.2.0-arm-unknown-linux-gnueabihf.tar.gz  )   arm64? ( "
 SRC_URI+="  "
-SRC_URI+="https://github.com/Byron/dua-cli/releases/download/v3.1.1/dua-v3.1.1-aarch64-unknown-linux-musl.tar.gz "
-SRC_URI+=" -> ${P}-dua-v3.1.1-aarch64-unknown-linux-musl.tar.gz  )  "
+SRC_URI+="https://github.com/Byron/dua-cli/releases/download/v3.2.0/dua-v3.2.0-aarch64-unknown-linux-musl.tar.gz "
+SRC_URI+=" -> ${P}-dua-v3.2.0-aarch64-unknown-linux-musl.tar.gz  )  "
 LICENSE=""
 LICENSE+="MIT License"
 SLOT="0"
@@ -33,15 +33,15 @@ S="${WORKDIR}"
 
 src_unpack() {
 	if use amd64; then
-		unpack "${DISTDIR}/${P}-dua-v3.1.1-x86_64-unknown-linux-musl.tar.gz" \
+		unpack "${DISTDIR}/${P}-dua-v3.2.0-x86_64-unknown-linux-musl.tar.gz" \
 			|| die "Failed to unpack archive file"
 	fi
 	if use arm; then
-		unpack "${DISTDIR}/${P}-dua-v3.1.1-arm-unknown-linux-gnueabihf.tar.gz" \
+		unpack "${DISTDIR}/${P}-dua-v3.2.0-arm-unknown-linux-gnueabihf.tar.gz" \
 			|| die "Failed to unpack archive file"
 	fi
 	if use arm64; then
-		unpack "${DISTDIR}/${P}-dua-v3.1.1-aarch64-unknown-linux-musl.tar.gz" \
+		unpack "${DISTDIR}/${P}-dua-v3.2.0-aarch64-unknown-linux-musl.tar.gz" \
 			|| die "Failed to unpack archive file"
 	fi
 }
