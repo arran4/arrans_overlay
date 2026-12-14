@@ -87,4 +87,8 @@ fi
 if grep -q '^=app-misc/mvcommon-bin-' /tmp/receiver-atoms; then
   test -x /usr/bin/mvcommon
 fi
+if grep -q '^=app-misc/rdpm-bin-' /tmp/receiver-atoms; then
+  /usr/bin/rdpm --help
+  /usr/bin/rdpm version
+fi
 PORTAGE
