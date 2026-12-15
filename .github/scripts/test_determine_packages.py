@@ -187,7 +187,10 @@ assert "- '.github/workflows/gentoo-pkg-test.yml'" not in workflow
 assert "- '.github/scripts/determine_packages.py'" not in workflow
 assert workflow.count("actions/cache/restore@v5") == 1
 assert workflow.count("actions/cache/save@v5") == 1
-assert "if: always()\n        uses: actions/cache/save@v5" in workflow
+assert "epic-deb-binpkgs-complete" in workflow
+assert "id: epic_binpkg_ready" in workflow
+assert """if: ${{ always() && (!startsWith(matrix.package, '=games-util/epic-games-launcher-') || steps.epic_binpkg_ready.outputs.ready == 'true') }}
+        uses: actions/cache/save@v5""" in workflow
 assert 'sudo chown -R "$(id -u):$(id -g)" /var/cache/distfiles /var/cache/binpkgs' in workflow
 assert "sudo chmod 777 /var/cache/distfiles /var/cache/binpkgs" not in workflow
 assert "gentoo-binpkgs-restore-v6-${{ steps.gentoo-environment.outputs.cache_id }}-${{ github.run_id }}-${{ matrix.cache_id }}" in workflow
@@ -357,5 +360,13 @@ assert "step_timeout" not in virtual_flutter
 flutter_bin = next(item for item in flutter_entries if item["package"] == "=dev-lang/flutter-bin-3.47.2-r1")
 assert flutter_bin["cache_lineage"] == f"generic-{flutter_bin['cache_id']}"
 assert "step_timeout" not in flutter_bin
+
+# The official Epic DEB depends on WebKitGTK, which can take longer than
+# the generic 240-minute package-test step to build from source.
+epic_deb = run_helper(["games-util/epic-games-launcher/epic-games-launcher-0.120.0.ebuild"])[0]
+assert epic_deb["step_timeout"] == 350
+assert epic_deb["source_target"] is True
+epic_appimage = run_helper(["games-util/epic-games-launcher-appimage/epic-games-launcher-appimage-0.120.0.ebuild"])[0]
+assert "step_timeout" not in epic_appimage
 
 print("determine_packages tests passed")
