@@ -5,17 +5,29 @@ Revision: 1
 News-Item-Format: 2.0
 Display-If-Installed: gui-apps/quickshell
 
-The Quickshell desktop-widget toolkit is maintained in GURU.
-This overlay no longer maintains a separate copy.
+This overlay has retired its duplicate Quickshell package in
+favour of the version maintained in GURU.
 
-The package atom is unchanged. Ensure GURU is synced and
-review the replacement package and enabled USE flags:
+The package atom is unchanged: gui-apps/quickshell.
+No package move or configuration migration is needed.
 
-  emerge --ask --pretend --verbose gui-apps/quickshell::guru
+Ensure GURU is enabled and synced. Review the proposed
+replacement and its USE flags before installing it:
 
-After installing the GURU build, test your desktop shell,
-Caelestia configuration, global shortcuts, screen capture,
-status tray and session locking before relying on it.
+  emerge --pretend --verbose gui-apps/quickshell::guru
 
-Existing configuration is not removed. If the replacement
-does not work, retain a known-good desktop session.
+If the proposed version meets your desktop shell's requirements,
+install it using:
+
+  emerge --ask gui-apps/quickshell::guru
+
+Review any local Portage settings that explicitly select
+gui-apps/quickshell::arrans_overlay. Change those to the
+unqualified atom or to the GURU provider as appropriate.
+
+For Caelestia, verify workspace switching, global shortcuts,
+screen capture, status tray, idle handling and session locking
+after the replacement. Retain a known-good desktop session
+until the new installation has been tested.
+
+Existing user configuration is not removed by this transition.
