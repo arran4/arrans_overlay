@@ -8,7 +8,6 @@ from pathlib import Path
 
 
 CORE_PACKAGES = (
-    "gui-apps/quickshell",
     "gui-apps/caelestia-shell",
     "gui-apps/caelestia-cli",
     "gui-apps/caelestia-meta",

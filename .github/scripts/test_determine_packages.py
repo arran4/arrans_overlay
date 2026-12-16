@@ -91,10 +91,8 @@ complete_core = run_helper([
     "gui-apps/caelestia-meta/caelestia-meta-1.ebuild",
     "gui-apps/caelestia-cli/caelestia-cli-1.1.2.ebuild",
     "gui-apps/caelestia-shell/caelestia-shell-2.3.0.ebuild",
-    "gui-apps/quickshell/quickshell-0.3.1.ebuild",
 ])
 assert [item["package"] for item in complete_core] == [
-    "=gui-apps/quickshell-0.3.1",
     "=gui-apps/caelestia-shell-2.3.0",
     "=gui-apps/caelestia-cli-1.1.2",
     "=gui-apps/caelestia-meta-1",
