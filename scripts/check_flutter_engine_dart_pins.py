@@ -253,10 +253,82 @@ def _download_with_retry(url: str) -> bytes:
     raise ValueError(f"failed to download {url}")
 
 
+def _parse_gitiles_json(payload: bytes, url: str) -> dict[str, object]:
+    text = payload.decode("utf-8")
+    if text.startswith(")]}'"):
+        _prefix, _, text = text.partition("\n")
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError(f"unexpected Gitiles JSON payload at {url}")
+    return data
+
+
+def _extract_archive_root(archive_path: Path, unpack_dir: Path) -> Path:
+    unpack_dir.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["tar", "-xzf", str(archive_path), "-C", str(unpack_dir)],
+        check=True,
+    )
+    roots = [entry for entry in unpack_dir.iterdir() if entry.is_dir()]
+    if len(roots) == 1:
+        return roots[0]
+    return unpack_dir
+
+
+def _stage_empty_gitlinks(
+    unpack_root: Path, patch_repo: str, base_rev: str
+) -> None:
+    """Restore empty tarball submodule directories from base Gitiles gitlinks."""
+    empty_by_parent: dict[str, set[str]] = {}
+    for root_str, dirnames, filenames in os.walk(unpack_root):
+        dirnames[:] = [d for d in dirnames if d != ".git"]
+        root_path = Path(root_str)
+        if root_path != unpack_root and not dirnames and not filenames:
+            rel = root_path.relative_to(unpack_root).as_posix()
+            parent, _, name = rel.rpartition("/")
+            empty_by_parent.setdefault(parent, set()).add(name)
+    if not empty_by_parent:
+        return
+
+    for parent, names in sorted(empty_by_parent.items()):
+        suffix = f"{parent}/" if parent else ""
+        tree_url = f"{patch_repo}/+/{base_rev}/{suffix}?format=JSON"
+        tree_data = _parse_gitiles_json(_download_with_retry(tree_url), tree_url)
+        entries = tree_data.get("entries")
+        if not isinstance(entries, list):
+            raise ValueError(f"missing entries in Gitiles tree {tree_url}")
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            name = entry.get("name")
+            if (
+                name in names
+                and entry.get("type") == "commit"
+                and entry.get("mode") == 0o160000
+            ):
+                commit_id = entry.get("id")
+                if not isinstance(commit_id, str) or not SHA.match(commit_id):
+                    raise ValueError(
+                        f"invalid gitlink SHA for {parent}/{name} in {tree_url}"
+                    )
+                rel_path = f"{parent}/{name}" if parent else name
+                subprocess.run(
+                    [
+                        "git",
+                        "update-index",
+                        "--add",
+                        "--cacheinfo",
+                        f"160000,{commit_id},{rel_path}",
+                    ],
+                    cwd=unpack_root,
+                    check=True,
+                )
+
+
 def verify_gitiles_archives(
     rendered: str, version: str, engine_rev: str, tmp_dir: Path,
 ) -> list[str]:
-    """Verify deterministic Gitiles patch URIs and their GitHub parent archives."""
+    """Verify deterministic Gitiles patches, parent archives, and tree SHAs."""
     content = f'FLUTTER_ENGINE_REV="{engine_rev}"\n{rendered}'
     variables = verify_manifest.parse_ebuild_variables(
         f"flutter-engine-{version}.ebuild", content
@@ -280,16 +352,9 @@ def verify_gitiles_archives(
         (u, fn) for u, fn in uris
         if fn.endswith(".tar.gz") and fn.startswith(parent_prefixes)
     ]
+    tar_by_label: dict[str, tuple[str, str, Path]] = {}
     verified: list[str] = []
-    for url, filename in patch_uris:
-        first = _download_with_retry(url)
-        second = _download_with_retry(url)
-        if first != second:
-            raise ValueError(f"non-deterministic Gitiles patch: {url}")
-        decoded = base64.b64decode(first, validate=True).decode("utf-8")
-        if "diff --git " not in decoded:
-            raise ValueError(f"unexpected Gitiles patch payload: {url}")
-        verified.append(f"{filename} ({len(first)} bytes)")
+    tmp_dir.mkdir(parents=True, exist_ok=True)
     for url, filename in tar_uris:
         archive_path = tmp_dir / filename
         archive_path.write_bytes(_download_with_retry(url))
@@ -300,7 +365,86 @@ def verify_gitiles_archives(
         entries = [line for line in listing.splitlines() if line.strip()]
         if not entries:
             raise ValueError(f"empty parent archive: {url}")
+        label = filename.rsplit("-", 1)[0]
+        tar_by_label[label] = (url, filename, archive_path)
         verified.append(f"{filename} ({len(entries)} entries)")
+
+    for url, filename in patch_uris:
+        first = _download_with_retry(url)
+        second = _download_with_retry(url)
+        if first != second:
+            raise ValueError(f"non-deterministic Gitiles patch: {url}")
+        decoded = base64.b64decode(first, validate=True).decode("utf-8")
+        if "diff --git " not in decoded:
+            raise ValueError(f"unexpected Gitiles patch payload: {url}")
+        if "Subproject commit " in decoded:
+            raise ValueError(
+                f"unsupported submodule change in Gitiles patch: {url}"
+            )
+
+        label = filename.rsplit("-", 1)[0]
+        parent_info = tar_by_label.get(label)
+        if parent_info is None:
+            raise ValueError(
+                f"missing parent archive for Gitiles patch: {filename}"
+            )
+        tar_url, _tar_filename, archive_path = parent_info
+        patch_repo, patch_rest = url.split("/+/", 1)
+        patch_rev = patch_rest.split("%5E", 1)[0].split("?", 1)[0]
+        base_rev = tar_url.rsplit("/archive/", 1)[1].removesuffix(".tar.gz")
+
+        json_url = f"{patch_repo}/+/{patch_rev}?format=JSON"
+        metadata = _parse_gitiles_json(_download_with_retry(json_url), json_url)
+        if metadata.get("commit") != patch_rev:
+            raise ValueError(
+                f"Gitiles commit mismatch for {json_url}: "
+                f"expected {patch_rev}, got {metadata.get('commit')!r}"
+            )
+        if metadata.get("parents") != [base_rev]:
+            raise ValueError(
+                f"Gitiles parent mismatch for {json_url}: "
+                f"expected {[base_rev]!r}, got {metadata.get('parents')!r}"
+            )
+        expected_tree = metadata.get("tree")
+        if not isinstance(expected_tree, str) or not SHA.match(expected_tree):
+            raise ValueError(f"invalid Gitiles tree SHA in {json_url}")
+
+        unpack_root = _extract_archive_root(
+            archive_path, tmp_dir / f"reconstruct-{label}"
+        )
+        subprocess.run(
+            ["git", "apply", "-"],
+            input=decoded.encode("utf-8"),
+            cwd=unpack_root,
+            check=True,
+        )
+        subprocess.run(["git", "init", "-q"], cwd=unpack_root, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "core.autocrlf=false",
+                "-c",
+                "core.safecrlf=false",
+                "add",
+                "-f",
+                "-A",
+            ],
+            cwd=unpack_root,
+            check=True,
+        )
+        _stage_empty_gitlinks(unpack_root, patch_repo, base_rev)
+        actual_tree = subprocess.check_output(
+            ["git", "write-tree"], cwd=unpack_root, text=True
+        ).strip()
+        if actual_tree != expected_tree:
+            raise ValueError(
+                f"Gitiles tree mismatch for {filename}: "
+                f"expected {expected_tree}, got {actual_tree}"
+            )
+        verified.append(
+            f"{filename} ({len(first)} bytes, tree={actual_tree[:12]})"
+        )
     return verified
 
 
