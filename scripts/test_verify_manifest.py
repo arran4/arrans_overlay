@@ -289,6 +289,17 @@ SRC_URI="
 
 
     @patch('subprocess.run')
+    def test_upsert_worker_includes_stderr_on_failure(self, mock_run):
+        import subprocess
+        from verify_manifest import upsert_worker
+
+        mock_run.side_effect = subprocess.CalledProcessError(
+            1, ['g2', 'manifest', 'upsert-from-url'], stderr="HTTP 404 Not Found\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, "HTTP 404 Not Found"):
+            upsert_worker("https://example.com/missing.tar.gz", "missing.tar.gz")
+
+    @patch('subprocess.run')
     def test_verify_manifest_failure(self, mock_run):
         import subprocess
         import tempfile

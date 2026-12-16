@@ -7,16 +7,21 @@ that unrelated upstream DEPS exclusion changes have been reviewed.
 from __future__ import annotations
 
 import argparse
+import base64
 from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 
 import generate_flutter_engine_ebuild as generator
+import verify_manifest
 
 RELEASES_URL = (
     "https://storage.googleapis.com/flutter_infra_release/releases/"
@@ -48,10 +53,26 @@ def checked_sha(value: str, label: str) -> str:
     return value
 
 
-def stable_release(version: str) -> str:
+def resolve_stable_release(version: str) -> tuple[str, str]:
+    metadata = json.loads(read_url(RELEASES_URL))
+    if version == "latest":
+        stable_hash = metadata.get("current_release", {}).get("stable")
+        if not stable_hash:
+            raise ValueError("missing current_release.stable in Flutter metadata")
+        matches = [
+            release for release in metadata.get("releases", [])
+            if release.get("hash") == stable_hash
+            and release.get("channel") == "stable"
+        ]
+        if len(matches) != 1 or not matches[0].get("version"):
+            raise ValueError(
+                f"cannot resolve latest stable Flutter release for hash {stable_hash}"
+            )
+        return str(matches[0]["version"]), checked_sha(
+            stable_hash, "Flutter release hash"
+        )
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError(f"invalid stable Flutter version {version!r}")
-    metadata = json.loads(read_url(RELEASES_URL))
     matches = [
         release for release in metadata.get("releases", [])
         if release.get("version") == version
@@ -62,7 +83,11 @@ def stable_release(version: str) -> str:
             f"expected exactly one authoritative stable release {version}; "
             f"got {len(matches)}"
         )
-    return checked_sha(matches[0]["hash"], "Flutter release hash")
+    return version, checked_sha(matches[0]["hash"], "Flutter release hash")
+
+
+def stable_release(version: str) -> str:
+    return resolve_stable_release(version)[1]
 
 
 def require_revision(namespace: dict, expected: str, origin: str) -> None:
@@ -144,6 +169,11 @@ def validate_generated_ebuilds(
     base_version = version.split("-r")[0]
     if f"\t~dev-libs/flutter-engine-{base_version}" not in flutter_text:
         raise ValueError("Flutter ebuild has a stale Flutter Engine dependency")
+    if f"\t>=virtual/dart-{dart_sdk_version}" in flutter_text:
+        if not re.search(rf"^\t<virtual/dart-\d+\.\d+\.\d+$", flutter_text, re.MULTILINE):
+            raise ValueError(
+                "Flutter ebuild has >=virtual/dart without exclusive upper bound"
+            )
     if '"dartSdkVersion": "${FLUTTER_DART_SDK_VERSION}"' not in flutter_text:
         raise ValueError("Flutter ebuild does not use the generated Dart SDK version")
     if '"frameworkCommitDate": "${FLUTTER_FRAMEWORK_COMMIT_DATE}"' not in flutter_text:
@@ -186,6 +216,92 @@ def selected_generator_pin(pin: str):
         yield
     finally:
         generator.DART_REVISION = original
+
+
+@contextmanager
+def selected_generator_release(version: str, engine_rev: str, dart_pin: str):
+    orig_version = generator.FLUTTER_VERSION
+    orig_engine = generator.FLUTTER_ENGINE_REV
+    orig_dart = generator.DART_REVISION
+    generator.FLUTTER_VERSION = version
+    generator.FLUTTER_ENGINE_REV = engine_rev
+    generator.DART_REVISION = dart_pin
+    try:
+        yield
+    finally:
+        generator.FLUTTER_VERSION = orig_version
+        generator.FLUTTER_ENGINE_REV = orig_engine
+        generator.DART_REVISION = orig_dart
+
+
+def _download_with_retry(url: str) -> bytes:
+    backoffs = (5, 10, 20)
+    for attempt in range(len(backoffs) + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=90) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code in {429, 500, 502, 503, 504} and attempt < len(backoffs):
+                time.sleep(backoffs[attempt])
+                continue
+            raise ValueError(f"failed to download {url}: {exc}") from exc
+        except urllib.error.URLError as exc:
+            if attempt < len(backoffs):
+                time.sleep(backoffs[attempt])
+                continue
+            raise ValueError(f"failed to download {url}: {exc}") from exc
+    raise ValueError(f"failed to download {url}")
+
+
+def verify_gitiles_archives(
+    rendered: str, version: str, engine_rev: str, tmp_dir: Path,
+) -> list[str]:
+    """Verify deterministic Gitiles patch URIs and their GitHub parent archives."""
+    content = f'FLUTTER_ENGINE_REV="{engine_rev}"\n{rendered}'
+    variables = verify_manifest.parse_ebuild_variables(
+        f"flutter-engine-{version}.ebuild", content
+    )
+    if not variables:
+        raise ValueError(f"cannot parse rendered variables for {version}")
+    uris = verify_manifest.extract_uris(content, variables)
+    non_deterministic = [(u, fn) for u, fn in uris if "/+archive/" in u]
+    if non_deterministic:
+        raise ValueError(
+            "non-deterministic Gitiles +archive URI found: "
+            + non_deterministic[0][0]
+        )
+    patch_uris = [(u, fn) for u, fn in uris if "%5E%21?format=TEXT" in u]
+    parent_prefixes = (
+        "flutter-dep-shaderc-",
+        "flutter-dep-swiftshader-",
+        "flutter-dep-vk-glslang-",
+    )
+    tar_uris = [
+        (u, fn) for u, fn in uris
+        if fn.endswith(".tar.gz") and fn.startswith(parent_prefixes)
+    ]
+    verified: list[str] = []
+    for url, filename in patch_uris:
+        first = _download_with_retry(url)
+        second = _download_with_retry(url)
+        if first != second:
+            raise ValueError(f"non-deterministic Gitiles patch: {url}")
+        decoded = base64.b64decode(first, validate=True).decode("utf-8")
+        if "diff --git " not in decoded:
+            raise ValueError(f"unexpected Gitiles patch payload: {url}")
+        verified.append(f"{filename} ({len(first)} bytes)")
+    for url, filename in tar_uris:
+        archive_path = tmp_dir / filename
+        archive_path.write_bytes(_download_with_retry(url))
+        subprocess.run(["gzip", "-t", str(archive_path)], check=True)
+        listing = subprocess.check_output(
+            ["tar", "-tzf", str(archive_path)], text=True
+        )
+        entries = [line for line in listing.splitlines() if line.strip()]
+        if not entries:
+            raise ValueError(f"empty parent archive: {url}")
+        verified.append(f"{filename} ({len(entries)} entries)")
+    return verified
 
 
 def check_sequential_renders(baseline_path: Path, target_pin: str) -> None:
@@ -254,6 +370,10 @@ def main() -> int:
         "--full-render", action="store_true",
         help="Fail if the complete selected Engine DEPS graph cannot render"
     )
+    parser.add_argument(
+        "--verify-gitiles", action="store_true",
+        help="Download and unpack-check all Gitiles +archive tarballs"
+    )
     args = parser.parse_args()
     try:
         version = args.version
@@ -264,12 +384,12 @@ def main() -> int:
                 raise ValueError(f"invalid Flutter ebuild name: {args.ebuild}")
             ebuild_version = match.group(1)
             ebuild_base_version = ebuild_version.split("-r")[0]
-            if version and version.split("-r")[0] != ebuild_base_version:
+            if version and version != "latest" and version.split("-r")[0] != ebuild_base_version:
                 raise ValueError("--version disagrees with --ebuild")
             version = ebuild_base_version
         if not version:
             raise ValueError("provide --version or --ebuild")
-        release_ref = stable_release(version)
+        version, release_ref = resolve_stable_release(version)
         base_text = read_url(
             f"{FLUTTER_RAW}/{BASE_ENGINE_REVISION}/DEPS"
         )
@@ -341,8 +461,10 @@ def main() -> int:
                 "both real upstream prebuilt exclusions match. "
                 "Old/new/old rendering is isolated and fail-closed."
             )
-            if args.full_render:
-                with selected_generator_pin(dart_pin):
+            if args.full_render or args.verify_gitiles:
+                with selected_generator_release(
+                    version, target_engine_ref, dart_pin
+                ):
                     # Failing here is intentional when unrelated DEPS
                     # identities changed without independent review.
                     rendered = generator.render(paths["engine"])
@@ -352,13 +474,24 @@ def main() -> int:
                     "PASS: the complete selected upstream Engine DEPS "
                     "graph rendered without unreviewed exclusions."
                 )
+                if args.verify_gitiles:
+                    verified = verify_gitiles_archives(
+                        rendered, version, target_engine_ref, Path(tmp)
+                    )
+                    report(
+                        "PASS: verified Gitiles archives: "
+                        + (", ".join(verified) if verified else "none")
+                    )
             else:
                 report(
                     "Full selected-release rendering NOT certified: "
                     "run the optional strict full-render audit."
                 )
         return 0
-    except (ValueError, KeyError, AssertionError, OSError) as exc:
+    except (
+        ValueError, KeyError, AssertionError, OSError,
+        subprocess.CalledProcessError,
+    ) as exc:
         report(f"FAIL: {exc}")
         return 1
 
