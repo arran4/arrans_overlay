@@ -6,8 +6,8 @@ EAPI=8
 DESCRIPTION="Virtual for the Dart SDK"
 
 SLOT="0/${PV}"
-KEYWORDS="~amd64"
+KEYWORDS="~amd64 ~arm ~arm64 ~riscv"
 
 RDEPEND="|| (
-	~dev-lang/dart-3.14.4
+	~dev-lang/dart-bin-3.14.4
 )"
