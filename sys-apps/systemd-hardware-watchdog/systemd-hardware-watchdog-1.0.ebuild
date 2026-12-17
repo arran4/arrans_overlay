@@ -1,30 +1,32 @@
-# Copyright 2026
+# Copyright 2026 Arran Ubels
 # Distributed under the terms of the GNU General Public License v2
 
 EAPI=8
 
 DESCRIPTION="Opt-in systemd hardware watchdog configuration"
-HOMEPAGE="https://www.freedesktop.org/software/systemd/man/latest/systemd-system.conf.html"
+HOMEPAGE="https://systemd.io/"
+
+S="${WORKDIR}"
+
 LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="~amd64"
-RDEPEND="sys-apps/systemd"
-S="${WORKDIR}"
 
+# Configuration only: do not pull in systemd on non-systemd profiles.
 src_install() {
 	insinto /usr/lib/systemd/system.conf.d
 	doins "${FILESDIR}/60-hardware-watchdog.conf"
 }
 
 pkg_postinst() {
-	ewarn "Installing this package enables automatic hardware watchdog resets"
-	ewarn "the next time systemd reads its manager configuration."
-	ewarn "Verify watchdog support, the correct device and physical recovery"
-	ewarn "access before rebooting or re-executing the system manager."
-	elog "On hosts with multiple watchdog devices, set WatchdogDevice="
-	elog "in a later /etc/systemd/system.conf.d/ drop-in."
-	elog "To disable runtime watchdog resets, override RuntimeWatchdogSec=0"
-	elog "or mask 60-hardware-watchdog.conf with a symlink to /dev/null"
-	elog "in /etc/systemd/system.conf.d/ before activation."
+	ewarn "This policy is inert on systems not running systemd as PID 1."
+	ewarn "On systemd, automatic watchdog resets become enabled the next"
+	ewarn "time the manager reads its configuration. Verify hardware support,"
+	ewarn "device selection and physical recovery access before activation."
+	elog "Set WatchdogDevice= in a later /etc/systemd/system.conf.d drop-in"
+	elog "if the default watchdog is not appropriate."
+	elog "Override RuntimeWatchdogSec=0 and RebootWatchdogSec=0 to disable"
+	elog "both watchdog policies, or mask 60-hardware-watchdog.conf with a"
+	elog "same-named symlink to /dev/null in /etc/systemd/system.conf.d."
 	elog "See systemd-system.conf(5) for details."
 }
