@@ -13,6 +13,7 @@ SLOT="0"
 KEYWORDS="~amd64"
 
 RDEPEND="
+	|| ( app-admin/chezmoi app-admin/chezmoi-bin )
 	app-admin/g2-bin
 	app-admin/sudo
 	app-arch/unzip
@@ -39,6 +40,7 @@ RDEPEND="
 	net-ftp/lftp
 	net-misc/curl
 	net-misc/openssh
+	net-misc/rsync
 	sys-apps/dmidecode
 	sys-apps/etckeeper
 	sys-apps/ethtool
