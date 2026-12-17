@@ -13,11 +13,13 @@ SLOT="0"
 KEYWORDS="~amd64"
 
 RDEPEND="
+	app-admin/g2-bin
 	app-admin/sudo
 	app-arch/unzip
 	app-arch/zip
 	app-editors/vim
 	app-eselect/eselect-repository
+	app-misc/gocdm-bin
 	app-misc/jq
 	app-misc/mc
 	app-misc/tmux
@@ -41,6 +43,7 @@ RDEPEND="
 	sys-apps/etckeeper
 	sys-apps/ethtool
 	sys-apps/lm-sensors
+	sys-apps/lxa-bin
 	sys-apps/mlocate
 	sys-apps/pciutils
 	sys-apps/ripgrep
