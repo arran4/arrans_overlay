@@ -4,14 +4,22 @@ set -eu
 case "${1:-}" in add|remove) ;; *) exit 0 ;; esac
 [[ ${KERNEL_INSTALL_LAYOUT:-} == bls ]] || exit 0
 root=${KERNEL_INSTALL_BOOT_ROOT:-}
-if [[ $root != /* || $root == / ]] || ! mountpoint -q -- "$root"; then
+if [[ $root != /* || -z ${root//\/} ]]; then
+	echo "kernel-install-maintenance: BLS boot root must be mounted: $root" >&2
+	exit 1
+fi
+# Traverse first so an active systemd .automount unit can mount on demand; never invoke mount(8).
+stat -- "$root/." >/dev/null 2>&1 || true
+if ! findmnt -n -f -t noautofs --mountpoint "$root" >/dev/null; then
 	echo "kernel-install-maintenance: BLS boot root must be mounted: $root" >&2
 	exit 1
 fi
 # Optional machine-specific UUID pin. Never mount a partition implicitly.
-if [[ -e /etc/kernel/maintenance-boot-uuid ]]; then
-	read -r expected < /etc/kernel/maintenance-boot-uuid
-	actual=$(findmnt -n -f -o UUID --mountpoint "$root")
+uuid_file=${KERNEL_INSTALL_MAINTENANCE_UUID_FILE:-/etc/kernel/maintenance-boot-uuid}
+if [[ -e $uuid_file ]]; then
+	expected=""
+	IFS= read -r expected < "$uuid_file" || true
+	actual=$(findmnt -n -f -t noautofs -o UUID --mountpoint "$root")
 	if [[ -z $expected || $actual != "$expected" ]]; then
 		echo "kernel-install-maintenance: boot filesystem UUID mismatch" >&2
 		exit 1

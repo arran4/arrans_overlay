@@ -5,9 +5,22 @@ They never mount filesystems, modify fstab, change EFI variables, delete
 kernel images, or touch entries belonging to other operating systems.
 
 - mount-guard (default): refuses add/remove if the configured BLS boot root
-  is not itself mounted. A root-relative boot directory is deliberately not
-  supported by this guard; disable it for such installations. Optionally put
-  the expected filesystem UUID on one line in /etc/kernel/maintenance-boot-uuid.
+  is not itself backed by a mounted non-`autofs` filesystem. A root-relative
+  boot directory is deliberately not supported by this guard; disable it for
+  such installations. Both hooks first traverse `"$root/."` (`stat -- "$root/."`)
+  and then verify `findmnt -n -f -t noautofs --mountpoint "$root"` without ever
+  invoking `mount(8)`:
+  - With manual `noauto` mounting (no `.automount` unit), an unmounted boot root
+    stays unmounted and is rejected.
+  - With an operator-enabled systemd `.automount` unit (such as `efi.automount`
+    or `boot.automount`), directory traversal allows systemd to trigger the
+    backing mount on demand; an idle or failed `autofs`-only stub with no
+    backing filesystem is still rejected.
+  - Operators who want idle automounts rejected instead should not enable a
+    `.automount` unit and should mount the ESP/boot filesystem manually for
+    maintenance.
+  Optionally put the expected backing filesystem UUID on one line in
+  `/etc/kernel/maintenance-boot-uuid` (queried with `-t noautofs`).
 - recovery (default): creates two small entry files per kernel after the normal
   BLS entry exists. Supports the standard filename and boot-counted entries.
   Requires the boot root to be mounted independently of the guard flag.
@@ -36,7 +49,7 @@ anything when there is no eligible candidate. Manual ESP mounting is supported.
 
 The optional `test` USE flag runs `files/test-hooks.sh` as a **small synthetic
 regression only**. It checks BLS text transformations, file references, managed
-entry cleanup and collision handling using a mocked mount probe. It does not
+entry cleanup and collision handling using mocked `findmnt`/`stat` probes. It does not
 test real mounts, dracut, signing, firmware bootability, the kernel's root
 mount state or a functioning recovery shell. There is intentionally no
 dedicated GitHub Actions workflow for these mock tests.

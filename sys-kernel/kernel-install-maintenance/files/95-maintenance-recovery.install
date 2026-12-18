@@ -8,10 +8,15 @@ root=${KERNEL_INSTALL_BOOT_ROOT:-}
 token=${KERNEL_INSTALL_ENTRY_TOKEN:-}
 version=${2:-}
 # Reject ambiguous or unsafe identifiers and never operate on an unmounted root.
-if [[ $root != /* || $root == / ||
+if [[ $root != /* || -z ${root//\/} ||
       ! $token =~ ^[a-zA-Z0-9_.-]+$ || ! $version =~ ^[a-zA-Z0-9_.-]+$ ||
-      $token == . || $token == .. || $version == . || $version == .. ]] ||
-   ! mountpoint -q -- "$root"; then
+      $token == . || $token == .. || $version == . || $version == .. ]]; then
+	echo "kernel-install-maintenance: invalid or unmounted BLS boot root" >&2
+	exit 1
+fi
+# Traverse first so an active systemd .automount unit can mount on demand; never invoke mount(8).
+stat -- "$root/." >/dev/null 2>&1 || true
+if ! findmnt -n -f -t noautofs --mountpoint "$root" >/dev/null; then
 	echo "kernel-install-maintenance: invalid or unmounted BLS boot root" >&2
 	exit 1
 fi
@@ -75,10 +80,13 @@ for mode in ro bash; do
 			$1 == "linux" { kernels++ }
 			$1 == "options" {
 				options++
+				delete seen
 				printf "options ro noresume"
 				for (i=2; i<=NF; i++)
 					if ($i != "rw" && $i != "ro" && $i != "noresume" &&
-					    $i !~ /^(resume|resume_offset|init|systemd.unit)=/)
+					    $i != "single" && $i != "emergency" &&
+					    $i !~ /^(resume|resume_offset|init|systemd\.unit|systemd\.mask)=/ &&
+					    !seen[$i]++)
 						printf " %s", $i
 				print " " args
 				next
