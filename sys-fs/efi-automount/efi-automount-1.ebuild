@@ -25,6 +25,9 @@ _require_fstab_entry() {
 
 	while read -r spec target fstype options remainder || [[ -n ${spec} ]]; do
 		[[ ${spec} == \#* || -z ${spec} ]] && continue
+		while [[ ${target} == ?*/ ]]; do
+			target=${target%/}
+		done
 		if [[ ${target} == /efi && -n ${fstype} && -n ${options} ]]; then
 			return 0
 		fi
@@ -55,4 +58,9 @@ pkg_postinst() {
 	elog "Accessing /efi triggers its existing fstab-backed .mount unit."
 	elog "systemd tries to unmount after 30 seconds idle; busy mounts remain mounted."
 	elog "This is not an emerge-specific pre/post wrapper and does not restore an exact initial mount state."
+	elog "Caveat: Gentoo's mount-boot-utils.eclass checks /proc/mounts without"
+	elog "traversing /efi and matches the first entry (the rw autofs stub), so"
+	elog "kernel ebuild preflight checks can pass while /efi is idle, ro, or"
+	elog "unmountable, and TimeoutIdleSec=30s may idle-unmount it during builds"
+	elog "until installkernel accesses /efi."
 }
