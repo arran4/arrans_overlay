@@ -4,7 +4,8 @@ This package is independently selectable on a systemd host. It depends on the
 GoCDM binary package but never starts or stops services, changes service
 enablement, modifies PAM, or sets the boot target during emerge.
 
-The `getty` USE flag is **off by default**. With it enabled, Portage installs
+The `getty` USE flag is **off by default** and requires the `systemd` USE flag.
+Systemd profiles normally enable `systemd` globally. With `getty` enabled, Portage installs
 one vendor drop-in for each of tty1–5. tty6 and serial gettys are untouched.
 Changing back to `-getty` and re-emerging removes those package-owned drop-ins;
 no administrator-created systemd drop-ins are deleted. Existing local
@@ -50,7 +51,7 @@ sudo systemctl enable --now getty@tty6.service
 Add the following to the host's existing package.use configuration:
 
 ```
-app-misc/gocdm-getty-config getty
+app-misc/gocdm-getty-config getty systemd
 ```
 
 ```sh
