@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<use>
+		<flag name="getty">Install GoCDM systemd getty drop-ins for tty1 through tty5, leaving tty6 and serial consoles unchanged</flag>
+	</use>
+</pkgmetadata>

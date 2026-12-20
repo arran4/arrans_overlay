@@ -67,7 +67,9 @@ pkg_postinst() {
 	elog "  sudo systemctl restart getty@tty2.service"
 	elog "Test console and desktop login, logout and repeated login."
 
-	elog "To replace SDDM and all but one of the usual six local gettys:"
+	elog "For package-managed tty1-5 overrides, consider app-misc/gocdm-getty-config."
+	elog "Enable its getty USE flag only after testing a spare VT; see its README."
+	elog "Alternatively, to manually replace SDDM and all but one local getty:"
 	elog "Save current service enablement and systemctl get-default output."
 	elog "Keep a stock getty on tty6; verify it has no GoCDM override."
 	elog "  sudo systemctl enable --now getty@tty6.service"
