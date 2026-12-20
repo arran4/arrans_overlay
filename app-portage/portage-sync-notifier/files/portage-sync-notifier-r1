@@ -1,0 +1,56 @@
+#!/bin/bash
+# Best-effort notifications for the existing Portage postsync hook.
+
+notify_bus() {
+    local bus=$1 uid username reply owner
+    local owner_pattern="^\\('(:[[:alnum:]_.-]+)',\\)$"
+    local -a call
+
+    [[ -S "$bus" ]] || return 0
+    uid=${bus%/bus}
+    uid=${uid##*/}
+    [[ $uid =~ ^[0-9]+$ ]] || return 0
+    username=$(id -nu "$uid" 2>/dev/null) || return 0
+
+    # Use the recipient's credentials, not the invoking SSH/root session.
+    # Bound even connection setup, PAM and GDBus introspection.
+    call=(timeout --kill-after=1s 3s runuser -u "$username" --
+          gdbus call --address "unix:path=$bus" --timeout 2)
+
+    # GetNameOwner does not activate the notification service. Address its
+    # unique connection name afterwards so that a disappearing service
+    # cannot be auto-activated between discovery and delivery.
+    reply=$("${call[@]}" --dest org.freedesktop.DBus \
+        --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.GetNameOwner \
+        "'org.freedesktop.Notifications'") || return 0
+    [[ $reply =~ $owner_pattern ]] || return 0
+    owner=${BASH_REMATCH[1]}
+
+    "${call[@]}" --dest "$owner" \
+        --object-path /org/freedesktop/Notifications \
+        --method org.freedesktop.Notifications.Notify \
+        "'Portage'" 'uint32 0' "'system-software-update'" \
+        "'Portage Sync Finished'" \
+        "'Portage synchronization finished. Check the sync output for errors.'" \
+        '@as []' '@a{sv} {}' 'int32 5000' || :
+}
+
+notify_users() {
+    local cmd bus
+    for cmd in timeout runuser gdbus id; do
+        command -v "$cmd" >/dev/null 2>&1 || return 0
+    done
+
+    for bus in "$@"; do
+        [[ -S "$bus" ]] || continue
+        # Do not keep the Portage subprocess or its output pipes open.
+        notify_bus "$bus" </dev/null >/dev/null 2>&1 &
+    done
+    return 0
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    notify_users /run/user/*/bus
+    exit 0
+fi

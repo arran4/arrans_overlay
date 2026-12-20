@@ -257,7 +257,6 @@ SRC_URI="
             "app-misc/ollama-bin",
             "dev-embedded/xtensa-esp-elf-bin",
             "dev-python/materialyoucolor",
-            "gui-apps/quickshell",
             "gui-apps/caelestia-cli",
             "gui-apps/caelestia-shell",
             "media-fonts/rubik",
