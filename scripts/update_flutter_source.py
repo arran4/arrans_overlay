@@ -28,7 +28,11 @@ from source_update_utils import (
     carry_forward_versioned_files,
     inherit_previous_patch_files,
 )
-from flutter_release_spec import FlutterReleaseSpec, SHA
+from flutter_release_spec import (
+    FlutterReleaseSpec,
+    SHA,
+    dart_compatibility_bounds,
+)
 
 def parse_gentoo_version(version: str):
     import re
@@ -779,7 +783,14 @@ def main(argv: list[str] | None = None) -> int:
         logging.info(f"Engine: {engine_rev}, Dart: {dart_rev}, Fonts: {fonts_rev}, Gradle: {gradle_rev}")
 
         required_dart_range = release_spec.host_dart_constraint
-        compat_msg = f"Requires Dart host SDK range: {required_dart_range} (Engine pinned to: {dart_rev})"
+        required_dart_sdk = release_spec.dart_sdk_version
+        lower_dart, upper_dart = dart_compatibility_bounds(
+            required_dart_sdk, required_dart_range,
+        )
+        compat_msg = (
+            f"Requires Dart host SDK range: {required_dart_range} "
+            f"(>= {lower_dart}, < {upper_dart}, Engine pinned to: {dart_rev})"
+        )
 
         if required_dart_range != "0.0.0":
             dart_dir = orig_root / "dev-lang" / "dart"
@@ -788,19 +799,26 @@ def main(argv: list[str] | None = None) -> int:
             for p in dart_dir.glob("dart-*.ebuild"):
                 m = re.match(r'^dart-(.*)\.ebuild$', p.name)
                 if m:
-                    if evaluate_dart_constraint(required_dart_range, m.group(1)):
+                    ver = m.group(1)
+                    if (
+                        evaluate_dart_constraint(required_dart_range, ver)
+                        and compare_versions(ver, lower_dart) >= 0
+                        and compare_versions(ver, upper_dart) < 0
+                    ):
                         found_compatible = True
                         break
 
             if not found_compatible:
-                logging.error(f"Host Dart SDK requirement {required_dart_range} not satisfied locally.")
-                req_base = required_dart_range.replace('^', '').replace('>=', '').split('-')[0].split()[0]
+                logging.error(
+                    "Host Dart SDK requirement %s (>= %s, < %s) not satisfied locally.",
+                    required_dart_range, lower_dart, upper_dart,
+                )
                 try:
-                    state = dispatch_dart_prerequisite(req_base)
+                    state = dispatch_dart_prerequisite(required_dart_sdk)
                 except Exception as e:
                     logging.error("Failed to resolve Dart prerequisite safely: %s", e)
                     sys.exit(1)
-                logging.error("Must resolve Dart %s before Flutter %s: %s", req_base, version, state)
+                logging.error("Must resolve Dart %s before Flutter %s: %s", required_dart_sdk, version, state)
                 sys.exit(1)
 
         synced_files = []

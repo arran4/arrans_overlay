@@ -5,6 +5,11 @@ permissions:
 
 on:
   workflow_dispatch:
+    inputs:
+      dart_version:
+        description: Dart source release to build
+        required: false
+        type: string
   pull_request:
     paths:
       - 'dev-lang/dart/**'
@@ -47,4 +52,5 @@ jobs:
       - name: Build and smoke-test Dart offline
         env:
           DART_SOURCE_DISTDIR: /var/cache/distfiles
+          DART_SOURCE_ATOM: ${{ inputs.dart_version && format('=dev-lang/dart-{0}*', inputs.dart_version) || '' }}
         run: scripts/test_dart_source.sh

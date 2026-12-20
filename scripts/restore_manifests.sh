@@ -50,8 +50,10 @@ while IFS= read -r -d '' manifest; do
     echo "Refusing to continue: dedupe deleted package dir: $pkg_dir" >&2
     CHANGED=1
   else
+    # Versioned ebuilds may be symlinks to shared recipes. Follow links to
+    # regular files, but do not count dangling links or directory targets.
     # -quit avoids a grep -q / pipefail SIGPIPE race on large packages.
-    if ! found_ebuild=$(find "$GITHUB_WORKSPACE/$pkg_dir" -maxdepth 1 -type f -name '*.ebuild' -print -quit); then
+    if ! found_ebuild=$(find -L "$GITHUB_WORKSPACE/$pkg_dir" -maxdepth 1 -type f -name '*.ebuild' -print -quit); then
       echo "Refusing to continue: failed to enumerate ebuilds in package: $pkg_dir" >&2
       CHANGED=1
     elif [ -z "$found_ebuild" ]; then
