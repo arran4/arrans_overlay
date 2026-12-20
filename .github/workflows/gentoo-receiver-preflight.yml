@@ -1,0 +1,90 @@
+name: Gentoo source-only receiver preflight
+
+# Temporary read-only pilot. Remove this workflow when the released receiver is
+# pinned in production and the existing generic PR checks cover the cutover.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/gentoo-receiver-preflight.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: arran4/pull-packager
+          ref: 2eed8af6999e70c7b76f296cb14033d73eb27ebf # PR #237; not a production pin
+          path: preflight-source
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: preflight-source/go.mod
+          cache: false
+      - name: Build exact receiver revision
+        working-directory: preflight-source
+        run: go build -o "$RUNNER_TEMP/pull-packager" ./cmd/pull-packager
+      - uses: arran4/g2-action@98d19f25b72b1ef0b3e8222ce80c4fefc5bd5276 # v1.3
+      - name: Stage public releases using only trusted sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf -- preflight-source
+          {
+            printf '%s\n' '-- sources.txt --'
+            awk '
+              $0 == "-- sources.txt --" { inside=1; next }
+              /^-- .* --$/ { inside=0 }
+              inside { print }
+            ' .pull-packager-receiver.txtar
+            printf '%s\n' 'https://github.com/arran4/rntocase'
+          } > .receiver-preflight.txtar
+          "$RUNNER_TEMP/pull-packager" pull --config .receiver-preflight.txtar --target ebuild --output "$RUNNER_TEMP/receiver-preflight"
+          rm -- .receiver-preflight.txtar
+      - name: Verify staged package changes without publishing
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/receiver-preflight"
+          if [[ -n "$(find "$candidate" -type l -print -quit)" ]]; then
+            echo 'Unexpected candidate symlink' >&2
+            exit 1
+          fi
+          diff_list="$RUNNER_TEMP/preflight-diff"
+          while IFS= read -r -d '' file; do
+            rel=${file#"$candidate/"}
+            [[ "$rel" =~ ^([a-zA-Z0-9][a-zA-Z0-9_.+-]*)/([a-zA-Z0-9][a-zA-Z0-9_.+-]*)/(.+)$ ]] || exit 1
+            dir="${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
+            pkg="${BASH_REMATCH[2]}"
+            name="${BASH_REMATCH[3]}"
+            check="$rel"
+            while [[ "$check" != . ]]; do
+              [[ ! -L "$check" ]] || exit 1
+              check=$(dirname -- "$check")
+            done
+            if [[ -f "$rel" ]] && cmp -s -- "$file" "$rel"; then
+              continue
+            fi
+            if [[ "$name" != Manifest ]]; then
+              [[ ! -e "$rel" && "$name" == "$pkg-"*.ebuild && "$name" =~ ^[a-zA-Z0-9_.+-]+\.ebuild$ ]] || exit 1
+            fi
+            mkdir -p -- "$dir"
+            cp -- "$file" "$rel"
+            git add -- "$rel"
+            printf '%s\n' "$dir"
+          done < <(find "$candidate" -type f -print0) > "$diff_list"
+          mapfile -t dirs < <(sort -u "$diff_list")
+          git diff --cached --stat
+          if (( ${#dirs[@]} == 0 )); then
+            echo 'Source-only receiver produced a clean no-op.'
+            exit 0
+          fi
+          g2 lint -fail-severity error -disable-rule Md5CacheMissing,UnstableOnly "${dirs[@]}"
