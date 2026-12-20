@@ -18,7 +18,7 @@ HOMEPAGE="https://github.com/arran4/klookup"
 EGIT_REPO_URI="https://github.com/arran4/klookup.git"
 LICENSE="GPL-3+ BSD-2 CC-BY-SA-4.0 CC0-1.0 MIT"
 KEYWORDS=""
-DEPEND="dev-qt/qtbase:6[dbus,gui,network,widgets]"
+DEPEND="dev-qt/qtbase:6[dbus,gui,network,widgets] dev-qt/qtdeclarative:6[widgets]"
 '''
 
 
@@ -71,6 +71,7 @@ class TestUpdater(unittest.TestCase):
         self.assertIn('KEYWORDS="~amd64"', generated)
         self.assertIn('LICENSE="GPL-3+ BSD-2 CC-BY-SA-4.0 CC0-1.0 MIT"', generated)
         self.assertIn('dev-qt/qtbase:6[dbus,gui,network,widgets]', generated)
+        self.assertIn('dev-qt/qtdeclarative:6[widgets]', generated)
         self.assertEqual(run.call_count, 1)
         self.assertEqual(run.call_args_list[0].args[0],
                          ['g2', 'manifest', 'upsert-from-url',

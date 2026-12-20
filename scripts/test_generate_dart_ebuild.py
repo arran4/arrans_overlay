@@ -46,6 +46,31 @@ class ReviewedExclusionTest(unittest.TestCase):
 
         self.assertEqual(reason, "provided by dev-lang/dart-bootstrap-bin")
 
+    def test_reviewed_3_14_bootstrap_accepts_only_selected_seed(self):
+        tag, pv, upstream, channel = generator.bootstrap_for_version("3.14.0")
+        self.assertEqual(tag, "version:3.14.0-226.0.dev")
+        self.assertEqual(pv, "3.14.0_alpha226")
+        self.assertEqual(upstream, "3.14.0-226.0.dev")
+        self.assertEqual(channel, "dev")
+        reviews = generator.reviewed_exclusions_for_bootstrap("3.14.0")
+        destination = "sdk/tools/sdks/dart-sdk"
+        dependency = {
+            "packages": [{
+                "package": "dart/dart-sdk/${{platform}}",
+                "version": tag,
+            }],
+            "dep_type": "cipd",
+        }
+        self.assertEqual(
+            generator.validate_reviewed_exclusion(destination, dependency, reviews),
+            "provided by dev-lang/dart-bootstrap-bin",
+        )
+        dependency["packages"][0]["version"] = "version:3.13.0-103.1.beta"
+        with self.assertRaisesRegex(ValueError, "DEPS exclusion changed"):
+            generator.validate_reviewed_exclusion(destination, dependency, reviews)
+        with self.assertRaisesRegex(ValueError, "unreviewed Dart bootstrap"):
+            generator.bootstrap_for_version("3.15.0")
+
     def test_reduced_source_closure_exclusions_succeed(self):
         cases = [
             (
@@ -291,6 +316,44 @@ class GeneratedRepresentationTest(unittest.TestCase):
             ebuild,
         )
 
+    def test_chromium_icu_mirror_uses_collision_free_distfile_and_repo_var(self):
+        dep = (
+            "https://chromium.googlesource.com/chromium/deps/icu.git"
+            "@d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738"
+        )
+        source = generator.git_source("sdk/third_party/icu", dep)
+        self.assertEqual(
+            source.repository,
+            "https://github.com/chromium-full-mirror/chromium_deps_icu",
+        )
+        self.assertEqual(source.filename, "dart-dep-chromium-icu-d578f2e8.tar.gz")
+        self.assertEqual(source.unpacked_source(), "chromium_deps_icu-${ICU_REV}")
+        namespace = {
+            "vars": {
+                "sdk_tag": generator.BOOTSTRAP_SDK_TAG,
+            },
+            "deps": {
+                "sdk/third_party/icu": dep,
+            },
+        }
+        with (
+            mock.patch.object(generator, "load_deps", return_value=namespace),
+            mock.patch.object(generator, "REVIEWED_EXCLUSIONS", {}),
+        ):
+            rendered = generator.render(Path("unused"))
+        self.assertIn(
+            'ICU_GIT="https://github.com/chromium-full-mirror/chromium_deps_icu"',
+            rendered,
+        )
+        self.assertIn(
+            '\t"chromium_deps_icu-${ICU_REV}|third_party/icu"',
+            rendered,
+        )
+        self.assertIn("\t${ICU_GIT}/archive/${ICU_REV}.tar.gz\n", rendered)
+        self.assertIn("\t\t-> dart-dep-chromium-icu-d578f2e8.tar.gz", rendered)
+        for line in rendered.splitlines():
+            self.assertLessEqual(len(line.expandtabs(4)), 80, line)
+
     def test_rendering_and_rewriting_are_byte_stable(self):
         first = self.render_fixture()
         second = self.render_fixture()
@@ -306,6 +369,37 @@ class GeneratedRepresentationTest(unittest.TestCase):
                 after_first = ebuild.read_bytes()
                 self.assertEqual(generator.update_ebuild(first, check=False), 0)
                 self.assertEqual(ebuild.read_bytes(), after_first)
+
+    def test_updating_3_14_source_rewrites_bootstrap_atom_and_symlink(self):
+        seed = generator.bootstrap_for_version("3.14.0")[0]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dart-3.14.0.ebuild"
+            old = (
+                f"{generator.BEGIN}\nold\n{generator.END}\n"
+                'BDEPEND="\n\t=dev-lang/dart-bootstrap-bin-'
+                '3.13.0_beta103_p1-r0:3.13\n"\n'
+                'src_prepare() {\n\tln -s '
+                '"/opt/dart-bootstrap-3.13.0-103.1.beta" \\\n'
+                '\t\ttools/sdks/dart-sdk || die\n}\n'
+            )
+            path.write_text(old)
+            generated = f"{generator.BEGIN}\nnew\n{generator.END}"
+            with (
+                mock.patch.object(generator, "EBUILD", path),
+                mock.patch.object(generator, "DART_VERSION", "3.14.0"),
+                mock.patch.object(generator, "BOOTSTRAP_SDK_TAG", seed),
+            ):
+                self.assertEqual(generator.update_ebuild(generated, False), 0)
+                content = path.read_text()
+                self.assertIn(
+                    "=dev-lang/dart-bootstrap-bin-3.14.0_alpha226-r0:3.14",
+                    content,
+                )
+                self.assertIn(
+                    '"/opt/dart-bootstrap-3.14.0-226.0.dev"',
+                    content,
+                )
+                self.assertEqual(generator.update_ebuild(generated, True), 0)
 
     def test_ebuild_uses_normal_unpacking(self):
         ebuild = EBUILD.read_text()

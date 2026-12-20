@@ -51,19 +51,45 @@ jobs:
       - name: Get Latest Upstream Releases
         if: steps.branch.outputs.skip != 'true'
         id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          LATEST_SHELL=$(curl -s https://api.github.com/repos/caelestia-dots/shell/releases/latest | jq -r '.tag_name' | sed 's/^v//')
-          LATEST_CLI=$(curl -s https://api.github.com/repos/caelestia-dots/cli/releases/latest | jq -r '.tag_name' | sed 's/^v//')
+          set -euo pipefail
 
-          # Check Caelestia flake.nix for M3Shapes pinned commit
-          FLAKE_URL="https://raw.githubusercontent.com/caelestia-dots/shell/refs/tags/v${LATEST_SHELL}/flake.nix"
-          FLAKE_CONTENT=$(curl -sSfL "$FLAKE_URL")
-          LATEST_M3SHAPES_PIN=$(echo "$FLAKE_CONTENT" | perl -n -e '/github:soramanew\/m3shapes\/([a-f0-9]+)/ && print $1')
+          # Fail on API errors and reject unexpected tags before constructing URLs.
+          latest_tag() {
+            local repo="$1" tag
+            tag=$(gh api "repos/$repo/releases/latest" | jq -er '.tag_name | select(type == "string")') || {
+              echo "::error::Failed to retrieve latest release tag for $repo" >&2
+              return 1
+            }
+            if [[ ! "$tag" =~ ^v[0-9]+(\.[0-9]+)+$ ]]; then
+              echo "::error::Unexpected release tag format for $repo: $tag" >&2
+              return 1
+            fi
+            printf '%s\n' "$tag"
+          }
 
-          if [ -z "$LATEST_M3SHAPES_PIN" ]; then
-            echo "Failed to extract M3Shapes pin from upstream flake.nix. Format may have changed." >&2
+          SHELL_TAG=$(latest_tag caelestia-dots/shell)
+          CLI_TAG=$(latest_tag caelestia-dots/cli)
+          LATEST_SHELL=${SHELL_TAG#v}
+          LATEST_CLI=${CLI_TAG#v}
+
+          # Read the resolved dependency from the exact upstream release.
+          FLAKE_LOCK=$(gh api --method GET -H 'Accept: application/vnd.github.raw+json' \
+            "repos/caelestia-dots/shell/contents/flake.lock" -f ref="$SHELL_TAG")
+          LATEST_M3SHAPES_PIN=$(jq -er '
+            .nodes[.root].inputs.m3shapes as $node
+            | .nodes[$node].locked
+            | select(.type == "github" and .owner == "soramanew" and .repo == "m3shapes")
+            | .rev
+            | select(type == "string" and test("^[0-9a-f]{40}$"))
+          ' <<< "$FLAKE_LOCK") || {
+            echo "::error::Missing or invalid M3Shapes pin in shell $SHELL_TAG flake.lock" >&2
             exit 1
-          fi
+          }
+
+          echo "Upstream: shell=$SHELL_TAG cli=$CLI_TAG m3shapes=$LATEST_M3SHAPES_PIN"
 
           echo "shell=$LATEST_SHELL" >> "$GITHUB_OUTPUT"
           echo "cli=$LATEST_CLI" >> "$GITHUB_OUTPUT"

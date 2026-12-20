@@ -1,0 +1,67 @@
+Title: Ollama service account home has changed
+Author: Arran <gentoo@arran4.com>
+Posted: 2026-12-06
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-misc/ollama-bin
+Display-If-Installed: acct-user/ollama
+
+Starting with acct-user/ollama-0-r5, the default home of the ollama
+service account is /var/lib/ollama rather than /opt/Ollama. The latter
+remains the package installation directory for binaries and libraries.
+
+The previous account revision (0-r4) corrected GPU group membership
+but also reapplied the old home directory setting to existing users.
+This may have caused service startup failures, empty model lists or
+new model downloads onto an unintended filesystem.
+
+Before upgrading, stop any running Ollama service. For systemd:
+
+    systemctl stop ollama.service
+
+Check your existing home and model storage, including any separate
+mounts, and inspect the effective service configuration:
+
+    getent passwd ollama
+    ls -ld /var/lib/ollama/.ollama /opt/Ollama/.ollama
+    systemctl cat ollama.service
+
+If your existing state is already in /var/lib/ollama/.ollama, no data
+migration is required. Ensure any separate storage is mounted before
+upgrading or restarting. Upgrade the account using:
+
+    emerge --ask --oneshot acct-user/ollama
+
+The standard acct-user eclass updates the account home but does not
+move existing home contents. If your models or identity keys are
+under /opt/Ollama/.ollama or another location, plan their migration
+before restarting. Preserve both model data and identity keys.
+Do not delete the old store, overwrite an existing destination or
+download models again merely because the model list is empty.
+
+Administrators who intentionally use a different account home can
+retain it by setting the following in /etc/portage/make.conf before
+the account upgrade, replacing the example path as appropriate:
+
+    ACCT_USER_OLLAMA_HOME="/path/to/ollama-state"
+
+Review local systemd service files and drop-ins for HOME and
+OLLAMA_MODELS settings that may override the intended storage.
+For a dedicated model filesystem, configure mount dependencies
+appropriate to your system to avoid writing to the root filesystem
+if the storage is unavailable.
+
+After the upgrade, verify the account home and supplementary groups,
+check the expected storage is available and restart the service:
+
+    getent passwd ollama
+    id ollama
+    systemctl start ollama.service
+    ollama list
+
+Keep /opt/Ollama and its installed executables under root control.
+Do not recursively change ownership of the installation directory.
+
+Further information:
+https://github.com/arran4/arrans_overlay/pull/1076
+https://github.com/arran4/arrans_overlay/issues/1074
