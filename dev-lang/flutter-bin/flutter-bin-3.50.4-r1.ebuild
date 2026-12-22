@@ -129,6 +129,13 @@ src_install() {
 	mkdir "${ED}/opt" || die
 	mv "${S}" "${ED}/opt/flutter" || die
 
+	# Dart pub preload may create private package directories in the build
+	# cache. This installed seed contains public package data and must be
+	# readable/traversable by ordinary users before the launcher copies it.
+	# Keep the system copy non-writable to group and others; only the
+	# separate per-user cache will be writable by its owner.
+	chmod -R a+rX,go-w "${ED}/opt/flutter/.pub-cache" || die
+
 	# Preserve the old overlay entry point while making /usr/bin/flutter the
 	# canonical launcher.
 	dosym -r "/usr/bin/flutter" "/opt/bin/flutter"

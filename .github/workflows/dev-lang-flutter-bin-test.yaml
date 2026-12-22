@@ -90,7 +90,14 @@ jobs:
             bash -euxo pipefail -c '
               source /etc/flutter-test.env
 
-              # 1. Initial run seeds the cache
+              # 1. Check the installed expanded pub seed as the ordinary user,
+              # then verify that the launcher seeds its writable cache.
+              if test -d /opt/flutter/.pub-cache; then
+                inaccessible=$(find /opt/flutter/.pub-cache \
+                  \( -type d \( ! -readable -o ! -executable \) \) -o \
+                  \( -type f ! -readable \) )
+                test -z "${inaccessible}"
+              fi
               flutter --version
 
               # 2. Verify cache structure and permissions
