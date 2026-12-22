@@ -17,7 +17,7 @@ on:
 env:
   ecn: app-admin
   epn: chezmoi-bin
-  description: "Manage your dotfiles across multiple diverse machines, securely."
+  description: "Manage your dotfiles across multiple diverse machines, securely"
   homepage: "https://www.chezmoi.io/"
   github_owner: twpayne
   github_repo: chezmoi
@@ -74,9 +74,9 @@ jobs:
       - name: Process each release
         id: process_releases
         env:
-          DESCRIPTION: "Manage your dotfiles across multiple diverse machines, securely."
+          DESCRIPTION: "Manage your dotfiles across multiple diverse machines, securely"
           HOMEPAGE: "https://www.chezmoi.io/"
-          LICENSE: "MIT License"
+          LICENSE: "MIT"
           KEYWORDS: "~amd64 ~arm ~arm64 ~ppc64 ~riscv ~s390 ~x86"
         run: |
           ebuild_dir="./${{ env.ecn }}/${{ env.epn }}"
