@@ -140,6 +140,12 @@ jobs:
 
               # Also test a custom explicit path without HOME / XDG_CACHE_HOME
               mkdir -p /home/fluttertest/custom-cache/bin-cache /home/fluttertest/custom-cache/pub-cache
+              unrelated=/home/fluttertest/custom-cache/pub-cache/private-existing
+              mkdir -p "$unrelated"
+              printf "%s\n" "unrelated cache contents" > "$unrelated/canary"
+              chmod 400 "$unrelated/canary"
+              chmod 500 "$unrelated"
+              unrelated_before=$(stat -c "%a %n" "$unrelated" "$unrelated/canary"; sha256sum "$unrelated/canary")
               env -u HOME -u XDG_CACHE_HOME \
                 FLUTTER_CACHE_DIR=/home/fluttertest/custom-cache/bin-cache \
                 PUB_CACHE=/home/fluttertest/custom-cache/pub-cache \
@@ -147,6 +153,8 @@ jobs:
               test "$(cat /home/fluttertest/custom-cache/bin-cache/.gentoo-flutter-seed-version)" = "${TEST_PVR}"
               test "$(cat /home/fluttertest/custom-cache/pub-cache/.gentoo-flutter-pub-preload-version)" = "${TEST_PVR}"
               test -w /home/fluttertest/custom-cache/bin-cache
+              unrelated_after=$(stat -c "%a %n" "$unrelated" "$unrelated/canary"; sha256sum "$unrelated/canary")
+              test "$unrelated_before" = "$unrelated_after"
 
               # No XDG variable: populate a clean private fallback home.
               mkdir -p /home/fluttertest/fallback-home
