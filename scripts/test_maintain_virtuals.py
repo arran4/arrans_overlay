@@ -1,3 +1,4 @@
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -153,6 +154,73 @@ class VirtualProviderTest(unittest.TestCase):
             sorted(p.name for p in (self.root / "virtual/flutter").glob("*.ebuild")),
             ["flutter-3.47.2-r1.ebuild", "flutter-3.47.8.ebuild"],
         )
+
+    def test_cleanup_bumps_revision_when_provider_set_returns_to_old_contents(self):
+        self.provider("dart", "3.13.7")
+        self.provider("flutter-bin", "3.47.7")
+        virtuals.prepare(self.root)
+        original = virtuals.ensure_virtual(self.root, "dart", "3.13.7")
+        self.assertIsNone(original)
+        binary = self.provider("dart-bin", "3.13.7")
+        changed = virtuals.ensure_virtual(self.root, "dart", "3.13.7")
+        self.assertEqual(changed.name, "dart-3.13.7-r1.ebuild")
+        binary.unlink()
+        virtuals.cleanup(self.root)
+        revisions = sorted(p.name for p in (self.root / "virtual/dart").glob("*.ebuild"))
+        self.assertEqual(revisions, ["dart-3.13.7-r2.ebuild"])
+        virtuals.cleanup(self.root)
+        self.assertEqual(sorted(p.name for p in (self.root / "virtual/dart").glob("*.ebuild")), revisions)
+
+    def test_cleanup_keeps_only_highest_identical_revision(self):
+        self.provider("dart-bin", "3.13.7")
+        self.provider("flutter-bin", "3.47.7")
+        virtuals.prepare(self.root)
+        original = self.root / "virtual/dart/dart-3.13.7.ebuild"
+        revised = original.with_name("dart-3.13.7-r10.ebuild")
+        revised.write_bytes(original.read_bytes())
+        virtuals.cleanup(self.root)
+        self.assertEqual(list((self.root / "virtual/dart").glob("*.ebuild")), [revised])
+
+    def test_check_rejects_missing_duplicate_and_stale_virtual(self):
+        self.provider("dart-bin", "3.13.7")
+        self.provider("flutter-bin", "3.47.7")
+        virtuals.prepare(self.root)
+        virtuals.check(self.root)
+        path = self.root / "virtual/dart/dart-3.13.7.ebuild"
+        content = path.read_bytes()
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "missing exact-version"):
+            virtuals.check(self.root)
+        path.write_bytes(content)
+        duplicate = path.with_name("dart-3.13.7-r1.ebuild")
+        duplicate.write_bytes(content)
+        with self.assertRaisesRegex(ValueError, "duplicate virtual revisions"):
+            virtuals.check(self.root)
+        duplicate.unlink()
+        self.provider("dart", "3.13.7")
+        with self.assertRaisesRegex(ValueError, "stale provider metadata"):
+            virtuals.check(self.root)
+
+    def test_check_distinguishes_safe_revision_from_in_place_or_downgrade(self):
+        self.provider("dart", "3.13.7")
+        binary = self.provider("dart-bin", "3.13.7")
+        self.provider("flutter-bin", "3.47.7")
+        virtuals.prepare(self.root)
+        path = self.root / "virtual/dart/dart-3.13.7.ebuild"
+        revised = path.with_name("dart-3.13.7-r2.ebuild")
+        path.rename(revised)
+        snapshot = self.root / "snapshot"
+        shutil.copytree(self.root / "virtual", snapshot)
+        virtuals.check(self.root, snapshot)
+        binary.unlink()
+        revised.write_text(virtuals.virtual_content(self.root, "dart", "3.13.7"))
+        with self.assertRaisesRegex(ValueError, "in-place virtual revision change"):
+            virtuals.check(self.root, snapshot)
+        revised.rename(path)
+        with self.assertRaisesRegex(ValueError, "virtual revision regressed"):
+            virtuals.check(self.root, snapshot)
+        path.rename(revised.with_name("dart-3.13.7-r3.ebuild"))
+        virtuals.check(self.root, snapshot)
 
     def test_no_real_provider_rejected(self):
         with self.assertRaisesRegex(ValueError, "no real provider"):
