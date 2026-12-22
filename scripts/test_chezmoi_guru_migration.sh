@@ -17,10 +17,10 @@ emerge --usepkg --getbinpkg --usepkg-exclude app-admin/chezmoi-bin --autounmask=
 /opt/bin/chezmoi --version
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/home" "$tmp/source"
-touch "$tmp/config.toml"
+mkdir -p "$tmp/home" "$tmp/source" "$tmp/config"
+touch "$tmp/config/chezmoi.toml"
 export HOME="$tmp/home"
-common=(--source "$tmp/source" --destination "$HOME" --config "$tmp/config.toml")
+common=(--source "$tmp/source" --destination "$HOME" --config "$tmp/config/chezmoi.toml")
 printf '%s\n' 'migration fixture' > "$HOME/.migration-fixture"
 /opt/bin/chezmoi "${common[@]}" add "$HOME/.migration-fixture"
 test "$(cat "$tmp/source/dot_migration-fixture")" = 'migration fixture'
