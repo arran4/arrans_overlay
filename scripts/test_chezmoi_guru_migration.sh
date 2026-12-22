@@ -30,7 +30,9 @@ test -x /opt/bin/chezmoi
 test -x /usr/bin/chezmoi
 # Source package can read and restore a fixture captured with the binary.
 rm "$HOME/.migration-fixture"
-/usr/bin/chezmoi "${common[@]}" apply
+/usr/bin/chezmoi "${common[@]}" status
+# The fixture was intentionally deleted; confirm its restoration noninteractively.
+/usr/bin/chezmoi "${common[@]}" apply --force
 test "$(cat "$HOME/.migration-fixture")" = 'migration fixture'
 # Demonstrate distinct installed atoms and an explicit package-removal preview.
 portageq has_version / app-admin/chezmoi::guru
