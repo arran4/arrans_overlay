@@ -1,18 +1,24 @@
 diff --git a/bin/internal/gentoo_pub_config.dart b/bin/internal/gentoo_pub_config.dart
 new file mode 100644
-index 0000000..81ddf18
+index 0000000..a23ea96
 --- /dev/null
 +++ b/bin/internal/gentoo_pub_config.dart
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,71 @@
 +import 'dart:convert';
 +import 'dart:io';
 +
-+const marker = 'file:///__gentoo_pub_cache__/';
++const pubMarker = 'file:///__gentoo_pub_cache__/';
++const sdkMarker = 'file:///__gentoo_flutter_sdk__/';
++
++String metadataUri(String directoryUri) => directoryUri == 'file:///'
++    ? directoryUri
++    : directoryUri.substring(0, directoryUri.length - 1);
 +
 +void main(List<String> args) {
 +  if (args[0] == '--template') {
 +    final template = File(args[1]);
 +    final pubDir = Directory(args[2]).absolute.uri.toString();
++    final sdkDir = Directory(args[3]).absolute.uri.toString();
 +    final config =
 +        jsonDecode(template.readAsStringSync()) as Map<String, dynamic>;
 +    final packages = config['packages'] as List<dynamic>;
@@ -20,17 +26,22 @@ index 0000000..81ddf18
 +    for (final package in packages) {
 +      final root = package['rootUri'] as String;
 +      if (root.startsWith(pubDir)) {
-+        package['rootUri'] = marker + root.substring(pubDir.length);
++        package['rootUri'] = pubMarker + root.substring(pubDir.length);
 +        rewrotePackage = true;
++      } else if (root.startsWith(sdkDir)) {
++        package['rootUri'] = sdkMarker + root.substring(sdkDir.length);
 +      }
 +    }
 +    if (!rewrotePackage) {
 +      throw StateError('flutter_tools package config has no pub-cache paths');
 +    }
 +    final pubCache = config['pubCache'];
-+    if (pubCache == pubDir ||
-+        pubCache == pubDir.substring(0, pubDir.length - 1)) {
-+      config['pubCache'] = marker;
++    if (pubCache == pubDir || pubCache == metadataUri(pubDir)) {
++      config['pubCache'] = pubMarker;
++    }
++    final flutterRoot = config['flutterRoot'];
++    if (flutterRoot == sdkDir || flutterRoot == metadataUri(sdkDir)) {
++      config['flutterRoot'] = sdkMarker;
 +    }
 +    template.writeAsStringSync(jsonEncode(config));
 +    return;
@@ -39,16 +50,22 @@ index 0000000..81ddf18
 +  final template = File(args[0]).absolute;
 +  final target = File(args[1]);
 +  final userPub = Directory(args[2]).absolute.uri;
++  final installedSdk = Directory(args[3]).absolute.uri;
 +  final config =
 +      jsonDecode(template.readAsStringSync()) as Map<String, dynamic>;
 +  for (final package in config['packages'] as List<dynamic>) {
 +    final root = package['rootUri'] as String;
-+    package['rootUri'] = root.startsWith(marker)
-+        ? userPub.resolve(root.substring(marker.length)).toString()
++    package['rootUri'] = root.startsWith(pubMarker)
++        ? userPub.resolve(root.substring(pubMarker.length)).toString()
++        : root.startsWith(sdkMarker)
++        ? installedSdk.resolve(root.substring(sdkMarker.length)).toString()
 +        : template.uri.resolve(root).toString();
 +  }
-+  if (config['pubCache'] == marker) {
-+    config['pubCache'] = userPub.toString();
++  if (config['pubCache'] == pubMarker) {
++    config['pubCache'] = metadataUri(userPub.toString());
++  }
++  if (config['flutterRoot'] == sdkMarker) {
++    config['flutterRoot'] = metadataUri(installedSdk.toString());
 +  }
 +  final staging = File('${target.path}.$pid.tmp');
 +  try {

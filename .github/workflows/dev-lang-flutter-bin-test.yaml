@@ -109,6 +109,9 @@ jobs:
               test -s "$tool_config"
               grep -F "${XDG_CACHE_HOME}/flutter/pub-cache/" "$tool_config"
               ! grep -F "/__gentoo_pub_cache__/" "$tool_config"
+              ! grep -F "/__gentoo_flutter_sdk__/" "$tool_config"
+              grep -F "\"flutterRoot\":\"file:///opt/flutter\"" "$tool_config" >/dev/null
+              grep -F "\"pubCache\":\"file://${XDG_CACHE_HOME}/flutter/pub-cache\"" "$tool_config" >/dev/null
               config_stamp=$(stat -c "%i:%Y" "$tool_config")
               preload_stamp=$(stat -c "%i:%Y" "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-preload-version")
               flutter --version

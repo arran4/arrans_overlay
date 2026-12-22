@@ -90,7 +90,7 @@ src_compile() {
 	# Record a stable marker rather than a Portage or system pub-cache path.
 	# The launcher resolves it against the user's PUB_CACHE before Flutter runs.
 	"${dart}" "${S}/bin/internal/gentoo_pub_config.dart" --template \
-		"${package_config}" "${pub_cache}" ||
+		"${package_config}" "${pub_cache}" "${S}" ||
 		die "failed to mark tool pub-cache paths"
 	grep -Fq 'file:///__gentoo_pub_cache__/' "${package_config}" ||
 		die "could not mark tool pub-cache paths"

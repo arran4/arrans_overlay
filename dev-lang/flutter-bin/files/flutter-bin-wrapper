@@ -113,7 +113,7 @@ if [ -f "${config_helper}" ]; then
 	FLUTTER_TOOL_PACKAGE_CONFIG="${FLUTTER_CACHE_DIR}/flutter-tools-@PVR@-${cache_key}.json"
 	export FLUTTER_TOOL_PACKAGE_CONFIG
 	if [ ! -s "${FLUTTER_TOOL_PACKAGE_CONFIG}" ]; then
-		"${FLUTTER_CACHE_DIR}/dart-sdk/bin/dart" "${config_helper}" 			"${flutter_root}/packages/flutter_tools/.dart_tool/package_config.json" 			"${FLUTTER_TOOL_PACKAGE_CONFIG}" "${PUB_CACHE}"
+		"${FLUTTER_CACHE_DIR}/dart-sdk/bin/dart" "${config_helper}" 			"${flutter_root}/packages/flutter_tools/.dart_tool/package_config.json" 			"${FLUTTER_TOOL_PACKAGE_CONFIG}" "${PUB_CACHE}" "${flutter_root}"
 	fi
 fi
 
