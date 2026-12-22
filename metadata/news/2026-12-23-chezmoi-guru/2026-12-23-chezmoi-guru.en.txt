@@ -1,0 +1,30 @@
+Title: Chezmoi migration to GURU
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-23
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-admin/chezmoi-bin
+
+GURU offers a source-built Chezmoi package on supported architectures.
+The overlay binary remains available as a fallback; no automatic
+package move or removal is performed.
+
+GURU installs /usr/bin/chezmoi rather than /opt/bin/chezmoi.
+Check scripts and PATH ordering when switching. Sync GURU and review
+the version, architecture and Go build requirements before installing:
+
+  emerge --ask --pretend --verbose app-admin/chezmoi::guru
+  emerge --ask app-admin/chezmoi::guru
+
+GURU does not provide equivalent android, glibc, le or loong64 USE
+options. Keep the binary when a required variant or architecture
+is unsupported by GURU. No USE change is required to retain it.
+
+Test your configuration using /usr/bin/chezmoi before deselecting
+the old binary. If you no longer need it, review the removal list:
+
+  emerge --deselect app-admin/chezmoi-bin
+  emerge --ask --pretend --depclean
+
+Do not proceed with removal if the replacement is unsuitable or
+if other packages still require the binary.
