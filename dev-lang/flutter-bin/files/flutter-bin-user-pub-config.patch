@@ -1,23 +1,54 @@
 diff --git a/bin/internal/gentoo_pub_config.dart b/bin/internal/gentoo_pub_config.dart
 new file mode 100644
-index 0000000..75f1485
+index 0000000..81ddf18
 --- /dev/null
 +++ b/bin/internal/gentoo_pub_config.dart
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,54 @@
 +import 'dart:convert';
 +import 'dart:io';
 +
++const marker = 'file:///__gentoo_pub_cache__/';
++
 +void main(List<String> args) {
++  if (args[0] == '--template') {
++    final template = File(args[1]);
++    final pubDir = Directory(args[2]).absolute.uri.toString();
++    final config =
++        jsonDecode(template.readAsStringSync()) as Map<String, dynamic>;
++    final packages = config['packages'] as List<dynamic>;
++    var rewrotePackage = false;
++    for (final package in packages) {
++      final root = package['rootUri'] as String;
++      if (root.startsWith(pubDir)) {
++        package['rootUri'] = marker + root.substring(pubDir.length);
++        rewrotePackage = true;
++      }
++    }
++    if (!rewrotePackage) {
++      throw StateError('flutter_tools package config has no pub-cache paths');
++    }
++    final pubCache = config['pubCache'];
++    if (pubCache == pubDir ||
++        pubCache == pubDir.substring(0, pubDir.length - 1)) {
++      config['pubCache'] = marker;
++    }
++    template.writeAsStringSync(jsonEncode(config));
++    return;
++  }
++
 +  final template = File(args[0]).absolute;
 +  final target = File(args[1]);
 +  final userPub = Directory(args[2]).absolute.uri;
-+  final config = jsonDecode(template.readAsStringSync()) as Map<String, dynamic>;
-+  const marker = 'file:///__gentoo_pub_cache__/';
++  final config =
++      jsonDecode(template.readAsStringSync()) as Map<String, dynamic>;
 +  for (final package in config['packages'] as List<dynamic>) {
 +    final root = package['rootUri'] as String;
 +    package['rootUri'] = root.startsWith(marker)
 +        ? userPub.resolve(root.substring(marker.length)).toString()
 +        : template.uri.resolve(root).toString();
++  }
++  if (config['pubCache'] == marker) {
++    config['pubCache'] = userPub.toString();
 +  }
 +  final staging = File('${target.path}.$pid.tmp');
 +  try {
