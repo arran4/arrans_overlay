@@ -181,6 +181,7 @@ jobs:
           set -euo pipefail
           python3 scripts/maintain_virtuals.py cleanup .
           python3 scripts/prune_dedup_manifests.py .
+          python3 scripts/maintain_virtuals.py check . --snapshot "$SDK_VIRTUAL_SNAPSHOT"
 
       # Repository-wide `g2 manifest clean .` is intentionally disabled while
       # g2#483 / PR #540 is pending. Use the package-scoped manual
