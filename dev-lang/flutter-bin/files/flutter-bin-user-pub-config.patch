@@ -31,17 +31,14 @@ diff --git a/bin/internal/shared.sh b/bin/internal/shared.sh
 index 986964d..d8e3f13 100644
 --- a/bin/internal/shared.sh
 +++ b/bin/internal/shared.sh
-@@ -195,6 +195,7 @@ function upgrade_flutter () (
- # entrypoints.
+@@ -196,4 +196,5 @@ function upgrade_flutter () (
  function shared::execute() {
    export FLUTTER_ROOT="$(cd "${BIN_DIR}/.." ; pwd -P)"
 +  export FLUTTER_CACHE_DIR="${FLUTTER_CACHE_DIR:-$FLUTTER_ROOT/bin/cache}"
- 
+
    # If present, run the bootstrap script first
-   BOOTSTRAP_PATH="$FLUTTER_ROOT/bin/internal/bootstrap.sh"
-@@ -203,10 +204,11 @@ function shared::execute() {
-   fi
- 
+@@ -204,8 +205,9 @@ function shared::execute() {
+
    FLUTTER_TOOLS_DIR="$FLUTTER_ROOT/packages/flutter_tools"
 -  SNAPSHOT_PATH="$FLUTTER_ROOT/bin/cache/flutter_tools.snapshot"
 -  STAMP_PATH="$FLUTTER_ROOT/bin/cache/flutter_tools.stamp"
@@ -51,20 +48,18 @@ index 986964d..d8e3f13 100644
 -  DART_SDK_PATH="$FLUTTER_ROOT/bin/cache/dart-sdk"
 +  PACKAGE_CONFIG_PATH="${FLUTTER_TOOL_PACKAGE_CONFIG:-$FLUTTER_TOOLS_DIR/.dart_tool/package_config.json}"
 +  DART_SDK_PATH="$FLUTTER_CACHE_DIR/dart-sdk"
- 
+
    DART="$DART_SDK_PATH/bin/dart"
- 
-@@ -259,18 +261,20 @@ function shared::execute() {
-   # and will corrupt each others' downloads.
+@@ -260,5 +262,7 @@ function shared::execute() {
    #
    # SHARED_NAME itself is prepared by the caller script.
 -  upgrade_flutter 7< "$SHARED_NAME"
 +  # The package manages the tool snapshot, not the SDK checkout.
 +  [ -f "$SNAPSHOT_PATH" ] && [ -f "$PACKAGE_CONFIG_PATH" ] ||
 +    { echo "flutter: packaged cache is incomplete; reinstall dev-lang/flutter-bin" >&2; exit 1; }
- 
+
    case "$BIN_NAME" in
-     flutter-dev)
+@@ -266,10 +270,10 @@ function shared::execute() {
        # FLUTTER_TOOL_ARGS aren't quoted below, because it is meant to be
        # considered as separate space-separated args.
 -      exec "$DART" run --resident --packages="$FLUTTER_TOOLS_DIR/.dart_tool/package_config.json" $FLUTTER_TOOL_ARGS "$SCRIPT_PATH" "$@"
@@ -77,22 +72,18 @@ index 986964d..d8e3f13 100644
 +      exec "$DART" --packages="$PACKAGE_CONFIG_PATH" $FLUTTER_TOOL_ARGS "$SNAPSHOT_PATH" "$@"
        ;;
      dart*)
-       exec "$DART" "$@"
 diff --git a/packages/flutter_tools/lib/src/cache.dart b/packages/flutter_tools/lib/src/cache.dart
 index c1ec3b9..92755f8 100644
 --- a/packages/flutter_tools/lib/src/cache.dart
 +++ b/packages/flutter_tools/lib/src/cache.dart
-@@ -42,6 +42,8 @@ import 'features.dart';
- 
+@@ -43,4 +43,6 @@ import 'features.dart';
  const kFlutterRootEnvironmentVariableName =
      'FLUTTER_ROOT'; // should point to //flutter/ (root of flutter/flutter repo)
 +const kFlutterCacheEnvironmentVariableName =
 +    'FLUTTER_CACHE_DIR'; // writable cache, defaults to //flutter/bin/cache/
  const kFlutterEngineEnvironmentVariableName =
      'FLUTTER_ENGINE'; // should point to //engine/src/ (root of flutter/engine repo)
- const kSnapshotFileName = 'flutter_tools.snapshot'; // in //flutter/bin/cache/
-@@ -373,9 +375,7 @@ class Cache {
-       return;
+@@ -374,7 +376,5 @@ class Cache {
      }
      assert(_lock == null);
 -    final File lockFile = _fileSystem.file(
@@ -101,9 +92,7 @@ index c1ec3b9..92755f8 100644
 +    final File lockFile = getRoot().childFile('lockfile');
      try {
        _lock = lockFile.openSync(mode: FileMode.write);
-     } on FileSystemException catch (e) {
-@@ -618,9 +618,16 @@ class Cache {
- 
+@@ -619,7 +619,14 @@ class Cache {
    /// Return the top-level directory in the cache; this is `bin/cache`.
    Directory getRoot() {
 -    return _fileSystem.directory(
@@ -120,10 +109,8 @@ index c1ec3b9..92755f8 100644
 +    }
 +    return _fileSystem.directory(_fileSystem.path.join(flutterRoot!, 'bin', 'cache'));
    }
- 
-   String getHostPlatformArchName() {
-@@ -698,14 +705,7 @@ class Cache {
-   // TODO(matanlurey): Remove the ability to do "generic" realms, and special case for engine.
+
+@@ -699,12 +706,5 @@ class Cache {
    // https://github.com/flutter/flutter/issues/164315
    String? getRealmFor(String artifactName) {
 -    final File realmFile = _fileSystem.file(
@@ -137,13 +124,11 @@ index c1ec3b9..92755f8 100644
 +    final File realmFile = getRoot().childFile('$artifactName.realm');
      return realmFile.existsSync() ? realmFile.readAsStringSync().trim() : '';
    }
- 
 diff --git a/packages/flutter_tools/lib/src/dart/pub.dart b/packages/flutter_tools/lib/src/dart/pub.dart
 index 930999c..eaaaf08 100644
 --- a/packages/flutter_tools/lib/src/dart/pub.dart
 +++ b/packages/flutter_tools/lib/src/dart/pub.dart
-@@ -609,10 +609,11 @@ class _DefaultPub implements Pub {
- 
+@@ -610,8 +610,9 @@ class _DefaultPub implements Pub {
    List<String> _computePubCommand() {
      // TODO(zanderso): refactor to use artifacts.
 +    final String cacheRoot =
@@ -156,13 +141,11 @@ index 930999c..eaaaf08 100644
 +      cacheRoot,
        'dart-sdk',
        'bin',
-       'dart',
 diff --git a/packages/flutter_tools/lib/src/flutter_cache.dart b/packages/flutter_tools/lib/src/flutter_cache.dart
 index 1dffef3..2e8273f 100644
 --- a/packages/flutter_tools/lib/src/flutter_cache.dart
 +++ b/packages/flutter_tools/lib/src/flutter_cache.dart
-@@ -124,13 +124,10 @@ class PubDependencies extends ArtifactSet {
-     OperatingSystemUtils operatingSystemUtils, {
+@@ -125,11 +125,8 @@ class PubDependencies extends ArtifactSet {
      bool offline = false,
    }) async {
 -    await _pub().get(
@@ -178,13 +161,11 @@ index 1dffef3..2e8273f 100644
 +      'cache is incomplete.',
      );
    }
- }
 diff --git a/packages/flutter_tools/lib/src/version.dart b/packages/flutter_tools/lib/src/version.dart
 index db94eb5..0c8bd8c 100644
 --- a/packages/flutter_tools/lib/src/version.dart
 +++ b/packages/flutter_tools/lib/src/version.dart
-@@ -252,6 +252,11 @@ abstract class FlutterVersion {
- 
+@@ -253,4 +253,9 @@ abstract class FlutterVersion {
    // This is static as it is called from a constructor.
    static File getVersionFile(FileSystem fs, String flutterRoot) {
 +    final String? cacheOverride =
@@ -194,4 +175,3 @@ index db94eb5..0c8bd8c 100644
 +    }
      return fs.file(fs.path.join(flutterRoot, 'bin', 'cache', 'flutter.version.json'));
    }
- 
