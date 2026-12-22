@@ -1,0 +1,27 @@
+name: Chezmoi GURU migration
+on:
+  pull_request:
+    paths:
+      - .github/workflows/chezmoi-guru-migration.yml
+      - scripts/test_chezmoi_guru_migration.sh
+      - docs/chezmoi-guru-migration.md
+      - app-admin/chezmoi-bin/**
+permissions:
+  contents: read
+jobs:
+  migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify migration in disposable Gentoo amd64 stage3
+        run: |
+          docker pull gentoo/stage3:latest
+          docker pull gentoo/portage:latest
+          docker create --name chezmoi-portage gentoo/portage:latest
+          docker run --rm --volumes-from chezmoi-portage \
+            --volume "${GITHUB_WORKSPACE}:/var/db/repos/arrans-overlay:ro" \
+            gentoo/stage3:latest bash /var/db/repos/arrans-overlay/scripts/test_chezmoi_guru_migration.sh
+      - name: Remove disposable Portage container
+        if: always()
+        run: docker rm -f chezmoi-portage || true
