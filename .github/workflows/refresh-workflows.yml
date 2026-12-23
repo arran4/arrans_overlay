@@ -21,117 +21,78 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    env:
+      GENERATED_DIR: ${{ runner.temp }}/generated-workflows
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: Generate workflows
+        shell: bash
         run: |
-          LATEST_VERSION=$(curl -s https://api.github.com/repos/arran4/arrans_overlay_workflow_builder/releases/latest | jq -r .tag_name)
-          if [ -z "$LATEST_VERSION" ] || [ "$LATEST_VERSION" == "null" ]; then
-            echo "Failed to get latest version"
+          set -euo pipefail
+          release_url=https://github.com/arran4/arrans_overlay_workflow_builder/releases/download
+          tag=$(curl -fsSL https://api.github.com/repos/arran4/arrans_overlay_workflow_builder/releases/latest | jq -er .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          archive="arrans_overlay_workflow_builder_${tag#v}_linux_amd64.tar.gz"
+          builder_dir=$(mktemp -d)
+          trap 'rm -rf "$builder_dir"' EXIT
+          curl -fsSL "$release_url/$tag/$archive" -o "$builder_dir/$archive"
+          curl -fsSL "$release_url/$tag/checksums.txt" -o "$builder_dir/checksums.txt"
+          (
+            cd "$builder_dir"
+            awk -v archive="$archive" '$2 == archive' checksums.txt | sha256sum -c -
+            tar -xzf "$archive" overlay_workflow_builder_generator
+          )
+          mkdir -p "$GENERATED_DIR"
+          "$builder_dir/overlay_workflow_builder_generator" generate workflows -input-file current.config -output-dir "$GENERATED_DIR"
+
+      - name: Check generated workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          generated=("$GENERATED_DIR"/*.yaml "$GENERATED_DIR"/*.yml)
+          if (( ${#generated[@]} == 0 )); then
+            echo "::error::The builder did not generate any workflows."
             exit 1
           fi
-          VERSION_NUM=${LATEST_VERSION#v}
-          wget "https://github.com/arran4/arrans_overlay_workflow_builder/releases/download/${LATEST_VERSION}/arrans_overlay_workflow_builder_${VERSION_NUM}_linux_amd64.tar.gz"
-          tar -xzf "arrans_overlay_workflow_builder_${VERSION_NUM}_linux_amd64.tar.gz" overlay_workflow_builder_generator
-          chmod +x overlay_workflow_builder_generator
-          ./overlay_workflow_builder_generator generate workflows -input-file current.config -output-dir .github/workflows
-          rm overlay_workflow_builder_generator
-          rm "arrans_overlay_workflow_builder_${VERSION_NUM}_linux_amd64.tar.gz"
 
-      - name: Discard non-substantive changes
-        run: |
-          # Use --ignore-blank-lines, not a second -I regex matching the empty
-          # string: the latter suppresses real code changes as well as blanks.
-          git add .github/workflows/
-          for file in $(git diff --cached --name-only); do
-            # Check if file existed before
-            if git ls-tree -r HEAD --name-only | grep -q "^${file}$"; then
-              if [ -z "$(git diff --cached -w --ignore-blank-lines -I '^[[:space:]]*#' -- "$file")" ]; then
-                echo "Reverting $file because only comments/whitespace changed"
-                git reset HEAD "$file"
-                git checkout -- "$file"
-              fi
+          # The first generated provenance comment contains the version and time.
+          # Compare everything else exactly, including whitespace in YAML scalars.
+          normalize() {
+            sed '1{/^# Generated using: https:\/\/github.com\/arran4\/arrans_overlay_workflow_builder /d;}' "$1"
+          }
+
+          drift=0
+          for candidate in "${generated[@]}"; do
+            name="${candidate##*/}"
+            tracked=".github/workflows/$name"
+            if [[ ! -f "$tracked" ]]; then
+              echo "Missing generated workflow: $name"
+            elif diff -u --label "$tracked" --label "generated/$name" <(normalize "$tracked") <(normalize "$candidate"); then
+              continue
+            else
+              echo "Changed generated workflow: $name"
+            fi
+            echo "- $name" >> "$GITHUB_STEP_SUMMARY"
+            drift=1
+          done
+
+          for tracked in .github/workflows/*.yaml .github/workflows/*.yml; do
+            name="${tracked##*/}"
+            if [[ ! -f "$GENERATED_DIR/$name" ]] &&
+                head -n 1 "$tracked" | grep -Fq '# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder '; then
+              echo "Stale generated workflow: $name"
+              echo "- $name (not generated)" >> "$GITHUB_STEP_SUMMARY"
+              drift=1
             fi
           done
 
-      - name: Check for remaining changes
-        id: check_changes
-        run: |
-          if [ -n "$(git status --porcelain)" ]; then
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Reuse the repository's existing GitHub App identity, or PAT_TOKEN.
-      # The App installation must have Workflows: write to update
-      # .github/workflows/*.yml; GITHUB_TOKEN cannot be granted this permission.
-      - name: Select existing publication credentials
-        if: steps.check_changes.outputs.has_changes == 'true'
-        id: auth
-        env:
-          APP_ID: ${{ secrets.APP_ID }}
-          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-          PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
-        shell: bash
-        run: |
-          if [[ -n "$APP_ID" && -n "$APP_PRIVATE_KEY" ]]; then
-            echo "auth_type=app" >> "$GITHUB_OUTPUT"
-            echo "Using existing GitHub App."
-          elif [[ -n "$PAT_TOKEN" ]]; then
-            echo "auth_type=pat" >> "$GITHUB_OUTPUT"
-            echo "Using existing PAT_TOKEN."
-          else
-            echo "::error::Workflow publication needs existing APP_ID/APP_PRIVATE_KEY (with Workflows write permission), or PAT_TOKEN with workflow-file write access."
+          if (( drift )); then
+            echo "::error::Generated workflows differ from the repository. Regenerate with the released builder and open a normal pull request after review."
             exit 1
           fi
-
-      - name: Generate existing App installation token
-        if: steps.auth.outputs.auth_type == 'app'
-        id: app_token
-        uses: actions/create-github-app-token@v3
-        with:
-          app-id: ${{ secrets.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-          permission-pull-requests: write
-          permission-workflows: write
-
-      - name: Create Pull Request
-        if: steps.check_changes.outputs.has_changes == 'true'
-        id: create_pr
-        uses: peter-evans/create-pull-request@v8
-        with:
-          token: ${{ steps.auth.outputs.auth_type == 'app' && steps.app_token.outputs.token || secrets.PAT_TOKEN }}
-          branch: automation/refresh-generated-workflows
-          base: main
-          delete-branch: true
-          commit-message: "chore: refresh workflows from config"
-          title: "Automated Workflow Refresh"
-          assignees: arran4
-          body: |
-            This PR was auto-generated by the workflow refresh task.
-            Generated from the latest released arrans_overlay_workflow_builder with current.config.
-
-      - name: Confirm publication
-        if: steps.check_changes.outputs.has_changes == 'true'
-        env:
-          PR_NUMBER: ${{ steps.create_pr.outputs.pull-request-number }}
-          PR_URL: ${{ steps.create_pr.outputs.pull-request-url }}
-          PR_OPERATION: ${{ steps.create_pr.outputs.pull-request-operation }}
-        shell: bash
-        run: |
-          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ || "$PR_URL" != "https://github.com/$GITHUB_REPOSITORY/pull/$PR_NUMBER" ]]; then
-            echo "::error::Generated changes but no valid pull request was returned."
-            exit 1
-          fi
-          case "$PR_OPERATION" in
-            created|updated) echo "Generated workflows PR $PR_NUMBER: $PR_URL" ;;
-            *) echo "::error::Unexpected PR operation: $PR_OPERATION"; exit 1 ;;
-          esac
+          echo "Generated workflows are current." >> "$GITHUB_STEP_SUMMARY"
