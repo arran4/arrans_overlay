@@ -6,6 +6,8 @@ on:
       - scripts/test_chezmoi_guru_migration.sh
       - metadata/news/2026-12-23-chezmoi-guru/2026-12-23-chezmoi-guru.en.txt
       - app-admin/chezmoi-bin/**
+      - current.config
+      - .github/workflows/app-admin-chezmoi-bin-update.yaml
 permissions:
   contents: read
 jobs:

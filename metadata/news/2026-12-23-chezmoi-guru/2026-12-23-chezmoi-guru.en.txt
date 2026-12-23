@@ -9,7 +9,9 @@ GURU's source-built app-admin/chezmoi is the preferred package on
 amd64, arm64 and x86. The overlay binary remains a fallback when
 GURU cannot support the required architecture or binary variant,
 or its version is substantially behind a required upstream feature
-or fix. No automatic package move or removal is performed.
+or fix. The scheduled binary updater is removed; the existing binary is
+retained for manual/on-demand maintenance. No automatic package
+move or removal is performed.
 
 GURU installs /usr/bin/chezmoi rather than /opt/bin/chezmoi.
 Check scripts and PATH ordering when switching. Sync GURU and review

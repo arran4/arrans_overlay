@@ -1,6 +1,13 @@
 #!/bin/bash
 # Test only in a disposable Gentoo stage3 with a shared Gentoo tree.
 set -euo pipefail
+# Removing the generator input and workflow together prevents regeneration.
+overlay=/var/db/repos/arrans-overlay
+test ! -e "$overlay/.github/workflows/app-admin-chezmoi-bin-update.yaml"
+if grep -Fxq 'EbuildName chezmoi-bin.ebuild' "$overlay/current.config"; then
+  echo 'Chezmoi binary generator entry would recreate the retired updater' >&2
+  exit 1
+fi
 mkdir -p /etc/portage/repos.conf /etc/portage/package.accept_keywords
 printf '%s\n' '[gentoo]' 'location = /var/db/repos/gentoo' 'auto-sync = no' > /etc/portage/repos.conf/gentoo.conf
 printf '%s\n' '[guru]' 'location = /var/db/repos/guru' 'sync-type = git' 'sync-uri = https://github.com/gentoo-mirror/guru.git' > /etc/portage/repos.conf/guru.conf
