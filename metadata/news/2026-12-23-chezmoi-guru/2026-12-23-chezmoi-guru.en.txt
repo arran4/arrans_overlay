@@ -1,0 +1,36 @@
+Title: Chezmoi binary package retired
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-23
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-admin/chezmoi-bin
+
+The overlay no longer maintains app-admin/chezmoi-bin. GURU's
+source-built app-admin/chezmoi replaces it, including in the SOE
+package. The retired ebuild and updater are removed. Installed
+copies are not automatically uninstalled.
+
+GURU supports amd64, arm64 and x86, and installs /usr/bin/chezmoi
+instead of /opt/bin/chezmoi. Users of arm, ppc64, riscv or s390,
+or the previous android, glibc, le or loong64 binary variants,
+must check compatibility before migrating. The old package
+remains available in overlay Git history if needed locally.
+If GURU cannot meet requirements or falls substantially behind
+upstream, the binary may be reintroduced on demand.
+
+Sync GURU and review version, keyword and build requirements:
+
+  emaint sync -r guru
+  emerge --ask --pretend --verbose app-admin/chezmoi::guru
+  emerge --ask app-admin/chezmoi::guru
+
+Check scripts and PATH ordering. Test your existing configuration
+using /usr/bin/chezmoi (version, status and diff) before deselecting
+the old package. If you no longer need it, review the removal list:
+
+  emerge --deselect app-admin/chezmoi-bin
+  emerge --ask --pretend --depclean
+
+Do not remove a working binary until the replacement is suitable.
+These atoms install different paths, so no automatic package move
+is applied.
