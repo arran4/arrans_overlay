@@ -104,12 +104,21 @@ jobs:
                 echo ""
                 echo 'S="${WORKDIR}/dart-sdk"'
                 echo ""
-                echo "src_install() {"
-                echo '	mkdir "${ED}/opt" || die'
-                echo '	mv "${S}" "${ED}/opt/" || die'
-                echo ""
-                echo '	dosym "../dart-sdk/bin/dart" "/opt/bin/dart"'
-                echo "}"
+                printf '%s\n' \
+                  'src_install() {' \
+                  '	local executable executable_list="${T}/dart-sdk-executables"' \
+                  '' \
+                  '	# doins preserves SDK symlinks, but installs regular files as 0644.' \
+                  '	# Restore launchers and nested native tools without marking SDK data executable.' \
+                  '	find "${S}" -type f -perm /111 -print0 > "${executable_list}" || die' \
+                  '	insinto /opt' \
+                  '	doins -r "${S}"' \
+                  '	while IFS= read -r -d "" executable; do' \
+                  '		fperms 0755 "/opt/dart-sdk/${executable#"${S}/"}"' \
+                  '	done < "${executable_list}"' \
+                  '' \
+                  '	dosym "../dart-sdk/bin/dart" "/opt/bin/dart"' \
+                  '}'
               } > $ebuild_file
 
               # Generate the manifest for the new ebuild
