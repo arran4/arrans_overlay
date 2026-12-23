@@ -57,4 +57,12 @@ test "$(cat "$HOME/.migration-fixture")" = 'migration fixture'
 # Demonstrate distinct installed atoms and an explicit package-removal preview.
 portageq has_version / app-admin/chezmoi::guru
 portageq has_version / app-admin/chezmoi-bin::arrans-overlay
-emerge --pretend --unmerge app-admin/chezmoi-bin::arrans-overlay
+emerge --deselect app-admin/chezmoi-bin
+preview=$(emerge --pretend --depclean app-admin/chezmoi-bin)
+printf '%s\n' "$preview"
+grep -Fq 'app-admin/chezmoi-bin' <<< "$preview"
+if grep -Eq '^[[:space:]]*app-admin/chezmoi([[:space:]]|$)' <<< "$preview"; then
+  echo 'Source package would also be removed' >&2
+  exit 1
+fi
+portageq has_version / app-admin/chezmoi::guru

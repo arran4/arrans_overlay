@@ -38,6 +38,8 @@ jobs:
           set -euo pipefail
           # Use the exact old package from history, not a copy in the new tree.
           legacy=$(mktemp -d)
+          # The unprivileged Portage build user needs to traverse this mount.
+          chmod 0755 "$legacy"
           trap 'rm -rf "$legacy"' EXIT
           git archive 5798e2cb64827a72c2e07e0e9ffd512aa8d554d5 app-admin/chezmoi-bin | tar -x -C "$legacy"
           mkdir -p "$legacy/profiles" "$legacy/metadata"
