@@ -1,4 +1,4 @@
-# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.50 Github Binary Release current.config 2026-11-15 11:29:33 +0000 UTC
+# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.52 Github Binary Release current.config 2026-12-23 21:33:54.460503065 +1100 AEDT m=+0.011294868
 
 name: dev-util/ast-grep-bin update
 
@@ -35,6 +35,7 @@ concurrency:
 
 jobs:
   check-and-create-ebuild:
+    if: github.event_name != 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -330,45 +331,17 @@ jobs:
               fi
             done
           }
-          dedup_err=$(mktemp)
-          if g2 ebuild deduplicate "${ebuild_dir}" 2>"${dedup_err}"; then
-            :
+          # G2 defers uncertain source cleanup without mutating the package.
+          # Retain the snapshot until both deduplication and Manifest verification succeed.
+          if g2 ebuild deduplicate "${ebuild_dir}" &&
+             g2 manifest verify "${ebuild_dir}"; then
+            rm -rf "${backup_dir}"
           else
-            dedup_rc=$?
-            cat "${dedup_err}" >&2
+            rc=$?
             restore_dedup_snapshot
-            rm -rf "${backup_dir}" "${dedup_err}"
-            exit "${dedup_rc}"
+            rm -rf "${backup_dir}"
+            exit "${rc}"
           fi
-          cat "${dedup_err}" >&2
-          skipped_cleanup=0
-          if grep -q "skipped cleanup: directory contains uncertain ebuilds" "${dedup_err}"; then
-            skipped_cleanup=1
-          fi
-          rm -f "${dedup_err}"
-          pre_ebuild_count=$(find "${backup_dir}/ebuild" -maxdepth 1 -name "*.ebuild" | wc -l)
-          post_ebuild_count=$(find "${ebuild_dir}" -maxdepth 1 -name "*.ebuild" | wc -l)
-          manifest_verify_err=$(mktemp)
-          if g2 manifest verify "${ebuild_dir}" 2>"${manifest_verify_err}"; then
-            :
-          else
-            verify_rc=$?
-            cat "${manifest_verify_err}" >&2
-            restore_dedup_snapshot
-            rm -rf "${backup_dir}" "${manifest_verify_err}"
-            exit "${verify_rc}"
-          fi
-          has_extra_dist=0
-          if grep -q "EXTRA in manifest:" "${manifest_verify_err}"; then
-            has_extra_dist=1
-          fi
-          cat "${manifest_verify_err}" >&2
-          rm -f "${manifest_verify_err}"
-          if [ "$has_extra_dist" -eq 1 ] && { [ "$skipped_cleanup" -eq 1 ] || [ "$pre_ebuild_count" -gt "$post_ebuild_count" ]; }; then
-            restore_dedup_snapshot
-            echo "::notice title=Deduplication deferred::Manifest cleanup was skipped because directory contains uncertain ebuilds; retaining older ebuilds to maintain Manifest consistency."
-          fi
-          rm -rf "${backup_dir}"
 
       - name: Generate md5-cache
         if: steps.process_releases.outputs.generated_tag
