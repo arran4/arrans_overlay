@@ -1,6 +1,12 @@
 name: Gentoo Package Test
 
 on:
+  workflow_call:
+    inputs:
+      candidate-base:
+        description: Exact base commit of staged Gentoo receiver candidate
+        type: string
+        default: ''
   workflow_dispatch:
   push:
     branches:
@@ -11,8 +17,11 @@ on:
     paths:
       - '**/*.ebuild'
 
+permissions:
+  contents: read
+
 concurrency:
-  group: gentoo-pkg-test-${{ github.ref }}
+  group: gentoo-pkg-test-${{ github.ref }}-${{ inputs.candidate-base != '' && 'candidate' || 'tree' }}
   cancel-in-progress: true
 
 jobs:
@@ -24,12 +33,30 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.candidate-base || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.candidate-base != ''
+        with:
+          name: gentoo-candidate
+          path: ${{ runner.temp }}/gentoo-candidate
+      - uses: arran4/g2-action@98d19f25b72b1ef0b3e8222ce80c4fefc5bd5276 # v1.3
+        if: inputs.candidate-base != ''
+      - name: Verify staged receiver candidate
+        if: inputs.candidate-base != ''
+        run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate"
 
       - name: Determine changed packages
         id: set-matrix
+        env:
+          CANDIDATE_BASE: ${{ inputs.candidate-base }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ -n "$CANDIDATE_BASE" ]; then
+            [[ "$CANDIDATE_BASE" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$CANDIDATE_BASE" ]] || exit 1
+            CHANGED_FILES=$(git diff --cached --diff-filter=ACMR --name-only)
+            SOURCE_FILES="$CHANGED_FILES"
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
             CHANGED_FILES=$(git diff --diff-filter=ACMR --name-only "origin/${{ github.base_ref }}...HEAD")
             SOURCE_FILES="$CHANGED_FILES"
           elif [ "${{ github.event_name }}" = "push" ]; then
@@ -60,7 +87,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.candidate-base || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.candidate-base != ''
+        with:
+          name: gentoo-candidate
+          path: ${{ runner.temp }}/gentoo-candidate
+      - name: Materialize verified candidate for native build
+        if: inputs.candidate-base != ''
+        run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" --apply-only
 
       - name: Resolve Gentoo build environment
         id: gentoo-environment
@@ -498,14 +535,14 @@ jobs:
           fi
           printf 'Collected %s log files\n' "$(find "$log_root" -type f | wc -l)"
 
-      - name: Upload Gentoo build logs (2 days)
+      - name: Upload Gentoo build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gentoo-build-logs-${{ matrix.cache_id }}
           path: ${{ runner.temp }}/gentoo-build-logs/
           if-no-files-found: warn
-          retention-days: 2
+          retention-days: 1
       - name: Stop active Gentoo build
         if: always()
         run: docker stop gentoo || true
