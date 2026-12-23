@@ -4,7 +4,7 @@ on:
     paths:
       - .github/workflows/chezmoi-guru-migration.yml
       - scripts/test_chezmoi_guru_migration.sh
-      - docs/chezmoi-guru-migration.md
+      - metadata/news/2026-12-23-chezmoi-guru/2026-12-23-chezmoi-guru.en.txt
       - app-admin/chezmoi-bin/**
 permissions:
   contents: read
