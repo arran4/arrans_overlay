@@ -59,6 +59,8 @@ jobs:
       - name: Test Gentoo emerge progress summarizer
         run: python3 .github/scripts/test_gentoo_emerge_progress.py
       - name: Test KLookup source updater
+        # PR Checks already discovers this test on main pushes and PRs targeting main.
+        if: (github.event_name != 'push' || github.ref != 'refs/heads/main') && (github.event_name != 'pull_request' || github.base_ref != 'main')
         run: python3 -m unittest discover -s scripts -p 'test_update_klookup_source.py'
       - name: Test workflow concurrency fixture cases
         run: ./scripts/test_workflow_concurrency_fixtures.sh
