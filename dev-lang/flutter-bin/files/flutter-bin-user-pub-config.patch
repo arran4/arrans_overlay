@@ -190,10 +190,39 @@ index 930999c..eaaaf08 100644
        'dart-sdk',
        'bin',
 diff --git a/packages/flutter_tools/lib/src/flutter_cache.dart b/packages/flutter_tools/lib/src/flutter_cache.dart
-index 1dffef3..2e8273f 100644
+index 1dffef3..a40a3ba 100644
 --- a/packages/flutter_tools/lib/src/flutter_cache.dart
 +++ b/packages/flutter_tools/lib/src/flutter_cache.dart
-@@ -125,11 +125,8 @@ class PubDependencies extends ArtifactSet {
+@@ -58,4 +58,5 @@ class FlutterCache extends Cache {
+         // before the version is determined.
+         flutterRoot: () => Cache.flutterRoot!,
++        packageConfigPath: () => platform.environment['FLUTTER_TOOL_PACKAGE_CONFIG'],
+         pub: () => pub,
+         projectFactory: projectFactory,
+@@ -77,5 +78,7 @@ class PubDependencies extends ArtifactSet {
+     required this._pub,
+     required this._projectFactory,
+-  }) : super(DevelopmentArtifact.universal);
++    String? Function()? packageConfigPath,
++  }) : _packageConfigPath = packageConfigPath,
++       super(DevelopmentArtifact.universal);
+
+   final String Function() _flutterRoot;
+@@ -83,9 +86,12 @@ class PubDependencies extends ArtifactSet {
+   final Pub Function() _pub;
+   final FlutterProjectFactory _projectFactory;
++  final String? Function()? _packageConfigPath;
+
+   @override
+   Future<bool> isUpToDate(FileSystem fileSystem) async {
++    // The packaged launcher resolves the immutable template into the user cache.
++    final String? userConfigPath = _packageConfigPath?.call();
+     final File toolPackageConfig = fileSystem.file(
+-      fileSystem.path.join(
++      userConfigPath ?? fileSystem.path.join(
+         _flutterRoot(),
+         'packages',
+@@ -125,11 +131,8 @@ class PubDependencies extends ArtifactSet {
      bool offline = false,
    }) async {
 -    await _pub().get(
