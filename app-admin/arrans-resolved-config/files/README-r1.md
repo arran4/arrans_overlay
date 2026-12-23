@@ -1,16 +1,18 @@
 # Arran's systemd-resolved configuration
 
 Install this optional package on a Gentoo system already using
-systemd-resolved. It installs a single vendor drop-in at
-`/usr/lib/systemd/resolved.conf.d/60-arrans-resolved.conf`, leaving
+systemd-resolved. It installs a base vendor drop-in at
+`/usr/lib/systemd/resolved.conf.d/60-arrans-resolved.conf` and a separate
+numbered drop-in for each enabled provider, leaving
 `/etc` and running services untouched. On Gentoo systemd profiles, the
 standard `systemd` USE flag requires DNS-over-TLS support; certificate
 authorities are also required. Without that flag, the package only
 stages the configuration; it does not switch init systems.
 
-## Choose a DNS provider
+## Choose DNS providers
 
-Exactly one provider USE flag must be enabled. All three use authenticated
+At least one provider USE flag must be enabled. The flags are independent:
+enable any combination of Cloudflare, Google and Quad9. All three use authenticated
 DNS-over-TLS with the provider's certificate hostname, DNSSEC validation,
 and their standard IPv4 and IPv6 addresses.
 
@@ -18,23 +20,28 @@ and their standard IPv4 and IPv6 addresses.
 - `google`: [Google Public DNS](https://developers.google.com/speed/public-dns/docs/using/), authenticated as [dns.google](https://developers.google.com/speed/public-dns/docs/dns-over-tls/). Google's [privacy policy](https://developers.google.com/speed/public-dns/privacy) describes temporary logs linking full client IP addresses with queries, normally removed within 24–48 hours, with longer retention for abuse/security investigations; permanent sampled logs replace the IP with approximate location.
 - `quad9`: [Quad9's secure, threat-blocking service](https://docs.quad9.net/services/). Its [privacy policy](https://quad9.net/privacy/policy/) states that under normal conditions client IP addresses are used in volatile memory for processing queries and are not stored persistently. It has a separate policy for anomalous conditions.
 
-To select a different provider, add one of these alternatives to your
+To choose providers, add a line such as one of these alternatives to your
 Portage `package.use` configuration:
 
 ```
 app-admin/arrans-resolved-config cloudflare -google -quad9
 app-admin/arrans-resolved-config -cloudflare google -quad9
 app-admin/arrans-resolved-config -cloudflare -google quad9
+app-admin/arrans-resolved-config cloudflare -google quad9
+app-admin/arrans-resolved-config cloudflare google quad9
 ```
 
-Use only one line, not all three. Then run
+Choose the line for your desired combination. Then run
 `sudo emerge --ask --changed-use app-admin/arrans-resolved-config::arrans-overlay`.
 If you are upgrading the original 1.0 package and want to retain its
-Quad9 provider, select `quad9` before upgrading.
+Quad9-only configuration, select `-cloudflare -google quad9` before upgrading.
 
-The vendor drop-in resets the global DNS list and the fallback list before
-selecting the provider. Its servers are members of the same resolver pool,
-not a fixed primary/secondary sequence. In systemd-resolved,
+The base drop-in resets the global DNS and fallback lists once, then the
+enabled provider drop-ins append their addresses in filename order. The
+servers are members of the same resolver pool,
+not a fixed primary/secondary sequence. A resolver pool containing Quad9
+and a non-filtering provider does not guarantee threat filtering; queries
+may go to different providers. In systemd-resolved,
 `FallbackDNS` is used only when no other DNS server information exists;
 it is not normal failover. This package leaves both LLMNR and multicast
 DNS (mDNS) under system and local configuration, rather than setting them.
@@ -42,7 +49,7 @@ DNS (mDNS) under system and local configuration, rather than setting them.
 Link-specific DNS and routing/search domains remain controlled by the
 network manager. Per-link servers and applications with their own
 resolvers can still receive queries. The profile does not guarantee all
-DNS traffic goes through the selected provider.
+DNS traffic goes through the selected providers.
 
 Strict validation can make DNS unavailable on captive portals, networks
 blocking DNS-over-TLS, or incompatible private DNS servers. Test on
@@ -65,8 +72,9 @@ one computer first and retain independent access for remote systems.
 To override the vendor settings, use a later local drop-in such as
 `/etc/systemd/resolved.conf.d/90-local.conf`. Start a replacement server
 list with an empty `DNS=` line. To disable the vendor profile entirely,
-unmerge the package or mask its drop-in with a same-named local symlink
-to `/dev/null`. Review the configuration and restart resolved manually
+unmerge the package or mask the base and every installed provider drop-in
+with same-named local symlinks to `/dev/null`. Masking only the base does
+not disable the provider fragments. Review the configuration and restart resolved manually
 after making changes.
 
 See [resolved.conf(5)](https://www.freedesktop.org/software/systemd/man/latest/resolved.conf.html)

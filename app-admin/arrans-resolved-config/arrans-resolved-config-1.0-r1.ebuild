@@ -10,7 +10,7 @@ LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="~amd64 ~arm64"
 IUSE="+cloudflare google quad9 systemd"
-REQUIRED_USE="^^ ( cloudflare google quad9 )"
+REQUIRED_USE="|| ( cloudflare google quad9 )"
 
 S="${WORKDIR}"
 
@@ -21,15 +21,10 @@ RDEPEND="
 
 src_install() {
 	insinto /usr/lib/systemd/resolved.conf.d
-	if use cloudflare; then
-		newins "${FILESDIR}/cloudflare.conf" 60-arrans-resolved.conf
-	elif use google; then
-		newins "${FILESDIR}/google.conf" 60-arrans-resolved.conf
-	elif use quad9; then
-		newins "${FILESDIR}/quad9.conf" 60-arrans-resolved.conf
-	else
-		die "Select one DNS provider"
-	fi
+	newins "${FILESDIR}/60-arrans-resolved-base.conf" 60-arrans-resolved.conf
+	use cloudflare && newins "${FILESDIR}/cloudflare.conf" 61-arrans-resolved-cloudflare.conf
+	use google && newins "${FILESDIR}/google.conf" 62-arrans-resolved-google.conf
+	use quad9 && newins "${FILESDIR}/quad9.conf" 63-arrans-resolved-quad9.conf
 
 	newdoc "${FILESDIR}/README-r1.md" README.md
 }
