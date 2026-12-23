@@ -21,8 +21,6 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    env:
-      GENERATED_DIR: ${{ runner.temp }}/generated-workflows
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -46,6 +44,8 @@ jobs:
             awk -v archive="$archive" '$2 == archive' checksums.txt | sha256sum -c -
             tar -xzf "$archive" overlay_workflow_builder_generator
           )
+          GENERATED_DIR="$RUNNER_TEMP/generated-workflows"
+          echo "GENERATED_DIR=$GENERATED_DIR" >> "$GITHUB_ENV"
           mkdir -p "$GENERATED_DIR"
           "$builder_dir/overlay_workflow_builder_generator" generate workflows -input-file current.config -output-dir "$GENERATED_DIR"
 
