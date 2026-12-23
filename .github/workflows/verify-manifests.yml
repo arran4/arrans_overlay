@@ -12,23 +12,13 @@ on:
       - '**/Manifest'
       - '.github/workflows/verify-manifests.yml'
       - 'scripts/verify_manifest.py'
-      - 'scripts/test_verify_manifest.py'
-      - 'scripts/test_verify_manifests_workflow.py'
       - 'scripts/changed_manifest_dirs.py'
-      - 'scripts/test_changed_manifest_dirs.py'
-      - 'scripts/restore_manifests.sh'
-      - 'scripts/test_manifest_restore.sh'
   pull_request:
     paths:
       - '**/Manifest'
       - '.github/workflows/verify-manifests.yml'
       - 'scripts/verify_manifest.py'
-      - 'scripts/test_verify_manifest.py'
-      - 'scripts/test_verify_manifests_workflow.py'
       - 'scripts/changed_manifest_dirs.py'
-      - 'scripts/test_changed_manifest_dirs.py'
-      - 'scripts/restore_manifests.sh'
-      - 'scripts/test_manifest_restore.sh'
 
 jobs:
   verify-manifests:
