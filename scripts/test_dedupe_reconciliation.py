@@ -30,22 +30,21 @@ class ScheduledDedupeIntegrationTest(unittest.TestCase):
             prepare(sandbox)
             removed_packages = set()
             old_versions = {
-                "dev-lang/dart": ("3.13.3-r3", "3.13.5"),
-                "dev-lang/dart-bin": ("3.13.3-r2", "3.13.4", "3.13.5", "3.13.6"),
+                "dev-lang/dart": ("3.13.3", "3.13.5"),
+                "dev-lang/dart-bin": ("3.13.3", "3.13.4", "3.13.5", "3.13.6"),
                 "dev-lang/flutter-bin": (
-                    "3.47.2-r1", "3.47.3-r1", "3.47.4-r1", "3.47.5-r1",
+                    "3.47.2", "3.47.3", "3.47.4", "3.47.5",
                     "3.47.6", "3.47.7", "3.47.8",
                 ),
-                "dev-lang/flutter": ("3.47.2-r1",),
-                "dev-libs/flutter-engine": ("3.47.2-r1",),
+                "dev-lang/flutter": ("3.47.2",),
+                "dev-libs/flutter-engine": ("3.47.2",),
             }
             for package, versions in old_versions.items():
-                dirname = package.rsplit("/", 1)[-1]
                 for version in versions:
-                    old = sandbox / package / f"{dirname}-{version}.ebuild"
-                    # Versions in the historical #975 cleanup are optional:
-                    # the next checkout may already contain the cleaned state.
-                    old.unlink(missing_ok=True)
+                    # Simulate removing the entire version, not just one
+                    # package revision which may have been superseded.
+                    for old in matching_ebuilds(sandbox, package, version):
+                        old.unlink()
                 removed_packages.add(package)
 
             cleanup(sandbox)
