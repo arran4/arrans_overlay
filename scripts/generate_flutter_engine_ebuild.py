@@ -24,9 +24,29 @@ from flutter_release_spec import (
     FlutterReleaseSpec,
     dart_compatibility_bounds,
 )
+from source_mirrors import (
+    CHROMIUM_ABSEIL_MIRROR,
+    CHROMIUM_ICU_MIRROR,
+    CHROMIUM_MIRROR,
+    collision_free_distfile_name,
+    resolve_stable_github_repository,
+)
 
 
 FLUTTER_VERSION = "3.47.2"
+_VALID_GIT_REV_RE = re.compile(r"[0-9a-f]{40}")
+_VALID_CIPD_VER_RE = re.compile(r"[^\s]+")
+
+
+def parse_flutter_major_minor(version: str) -> tuple[int, int]:
+    parts = version.split(".")
+    if len(parts) < 2 or not parts[0].isdigit() or not parts[1].isdigit():
+        raise ValueError(f"invalid Flutter version {version!r}")
+    return int(parts[0]), int(parts[1])
+
+
+def is_legacy_flutter_347(version: str) -> bool:
+    return parse_flutter_major_minor(version) == (3, 47)
 FLUTTER_ENGINE_REV = "a804b261645ef8c13eb3d5c44a5c2fb0340c5539"
 DART_REVISION = "60a57cd42d64dc03e9f07aa60a2e250755c1ef28"
 DEPS_URL = (
@@ -555,13 +575,11 @@ SHORT_NAMES = {
     "wuffs-mirror-release-c": "WUFFS",
 }
 
-CHROMIUM_MIRROR = "https://github.com/chromium-full-mirror"
-
 # Named repository variables for upstream repository URLs to ensure SRC_URI
 # entries remain readable and within Gentoo's 80-column limit.
 REPOSITORY_VARIABLES = {
-    f"{CHROMIUM_MIRROR}/chromium_deps_icu": "ICU_GIT",
-    f"{CHROMIUM_MIRROR}/chromium_src_third_party_abseil-cpp": "ABSEIL_GIT",
+    CHROMIUM_ICU_MIRROR: "ICU_GIT",
+    CHROMIUM_ABSEIL_MIRROR: "ABSEIL_GIT",
     "https://flutter.googlesource.com/third_party/shaderc": "SHADERC_GIT",
     "https://flutter.googlesource.com/third_party/swiftshader": (
         "SWIFTSHADER_GIT"
@@ -822,19 +840,76 @@ REVIEWED_FLUTTER_350_REVISIONS = {
 }
 
 
+# Reviewed upstream Gitiles fork commits above deterministic GitHub bases.
+REVIEWED_GITILES_FORKS: dict[
+    tuple[str, str, str], tuple[str, str, str, str]
+] = {
+    (
+        "engine/src/flutter/third_party/shaderc",
+        "https://flutter.googlesource.com/third_party/shaderc",
+        "70b1130380fcbf1d1e9719ee78ba7202a5161424",
+    ): (
+        "SHADERC",
+        "https://github.com/google/shaderc",
+        "0c40fcc31d5cf56fba33bff0b1d469c344139cd8",
+        "shaderc",
+    ),
+    (
+        "engine/src/flutter/third_party/swiftshader",
+        "https://flutter.googlesource.com/third_party/swiftshader",
+        "1be9f83618f8ba258431c0c13d7a083eb193df11",
+    ): (
+        "SWIFTSHADER",
+        "https://github.com/google/swiftshader",
+        "a7c547b55474c3d8bde53711eae24ae0e28bbc0a",
+        "swiftshader",
+    ),
+    (
+        "engine/src/flutter/third_party/vulkan-deps/glslang/src",
+        "https://flutter.googlesource.com/third_party/glslang",
+        "fdbdca9263a4c09dbfb4a51c76e3e9d9f52bc504",
+    ): (
+        "VK_GLSLANG",
+        "https://github.com/KhronosGroup/glslang",
+        "ce138e2c2d6992b31ff4cd2e955904637785a881",
+        "vk-glslang",
+    ),
+}
+REVIEWED_GITILES_FORK_DESTINATIONS = {
+    dest: label
+    for (dest, _repo, _rev), (_id, _gh, _base, label)
+    in REVIEWED_GITILES_FORKS.items()
+}
+EXACT_PINNED_ENGINE_EXCLUSIONS = frozenset({
+    "engine/src/flutter/prebuilts/linux-arm64/dart-sdk",
+    "engine/src/flutter/prebuilts/linux-x64/dart-sdk",
+})
+DEVTOOLS_ENGINE_CIPD_DEST = (
+    "engine/src/flutter/third_party/dart/third_party/devtools"
+)
+REQUIRED_MODERN_ENGINE_EXCLUSIONS = frozenset({
+    *EXACT_PINNED_ENGINE_EXCLUSIONS,
+    DEVTOOLS_ENGINE_CIPD_DEST,
+    "engine/src/flutter/buildtools/linux-x64/clang",
+    "engine/src/flutter/third_party/gn",
+    "third_party/ninja",
+    "engine/src/flutter/third_party/vulkan-deps",
+})
+
+
 def reviewed_exclusions_for_flutter_version(
     version: str,
     reviews: dict[str, tuple[DependencyIdentity, str]],
 ) -> dict[str, tuple[DependencyIdentity, str]]:
-    """Return precisely reviewed identities without mutating older releases."""
-    minor = ".".join(version.split(".")[:2])
-    if minor == "3.47":
+    """Return baseline reviewed identities without mutating older releases."""
+    major_minor = parse_flutter_major_minor(version)
+    if major_minor == (3, 47):
         return reviews.copy()
-    if minor != "3.50":
+    if major_minor < (3, 50):
         raise ValueError(f"unreviewed Clang seed for Flutter {version}")
     updated = reviews.copy()
-    # Flutter 3.50 materializes upstream ICU directly from chromium_deps_icu
-    # and impellerc now depends on //flutter/third_party/re2.
+    # Flutter 3.50+ materializes upstream ICU directly from chromium_deps_icu
+    # and impellerc depends on //flutter/third_party/re2.
     updated.pop("engine/src/flutter/third_party/icu", None)
     updated.pop("engine/src/flutter/third_party/re2", None)
     for destination, selected_revision in (
@@ -862,8 +937,10 @@ def validate_reviewed_exclusion(
     destination: str,
     dependency: object,
     reviews: dict[str, tuple[DependencyIdentity, str]] | None = None,
+    *,
+    exact_revision: bool = True,
 ) -> str:
-    """Fail unless an exclusion has the exact selected-release identity."""
+    """Fail unless an exclusion matches reviewed identity and policy."""
     if reviews is None:
         reviews = REVIEWED_EXCLUSIONS
     review = reviews.get(destination)
@@ -871,7 +948,37 @@ def validate_reviewed_exclusion(
         raise ValueError(f"unreviewed DEPS exclusion at {destination}")
     expected, reason = review
     actual = dependency_identity(destination, dependency)
-    if actual != expected:
+    if exact_revision:
+        if actual != expected:
+            raise ValueError(
+                f"DEPS exclusion changed at {destination}; "
+                f"expected={expected!r}, actual={actual!r}"
+            )
+        return reason
+
+    if (
+        actual.dep_type != expected.dep_type
+        or actual.condition != expected.condition
+    ):
+        raise ValueError(
+            f"DEPS exclusion changed at {destination}; "
+            f"expected={expected!r}, actual={actual!r}"
+        )
+    if actual.dep_type == "git":
+        if actual.repository != expected.repository or not (
+            actual.revision and _VALID_GIT_REV_RE.fullmatch(actual.revision)
+        ):
+            raise ValueError(
+                f"DEPS exclusion changed at {destination}; "
+                f"expected={expected!r}, actual={actual!r}"
+            )
+        return reason
+
+    expected_pkgs = [name for name, _ver in expected.packages]
+    actual_pkgs = [name for name, _ver in actual.packages]
+    if actual_pkgs != expected_pkgs or not all(
+        _VALID_CIPD_VER_RE.fullmatch(ver) for _name, ver in actual.packages
+    ):
         raise ValueError(
             f"DEPS exclusion changed at {destination}; "
             f"expected={expected!r}, actual={actual!r}"
@@ -880,8 +987,13 @@ def validate_reviewed_exclusion(
 
 
 def reviewed_flutter_350_release(version: str) -> bool:
-    """Accept reviewed 3.50 patch updates only with their exact source pins."""
-    return ".".join(version.split(".")[:2]) == "3.50"
+    """Return True for modern Flutter 3.50+ releases, False for 3.47.x."""
+    major_minor = parse_flutter_major_minor(version)
+    if major_minor == (3, 47):
+        return False
+    if major_minor >= (3, 50):
+        return True
+    raise ValueError(f"unsupported Flutter version {version!r}")
 
 
 def uses_explicit_vulkan_subpackages(
@@ -931,175 +1043,58 @@ def git_source(
             f"unsupported Git DEPS entry at {destination}: {dependency!r}"
         )
     repository, revision = url.rsplit("@", 1)
-    if (
-        destination == "engine/src/flutter/third_party/shaderc"
-        and reviewed_flutter_350_release(FLUTTER_VERSION)
-    ):
-        # The reviewed 3.50 line pins one fork commit above google/shaderc;
-        # Gitiles +archive tarballs vary per fetch, so use deterministic
-        # GitHub parent tarball + deterministic Gitiles %5E%21 commit patch.
-        if (
-            repository != "https://flutter.googlesource.com/third_party/shaderc"
-            or revision != "70b1130380fcbf1d1e9719ee78ba7202a5161424"
-        ):
-            raise ValueError("unreviewed Flutter shaderc source revision")
-        base_rev = "0c40fcc31d5cf56fba33bff0b1d469c344139cd8"
-        return GitSource(
-            "SHADERC", "https://github.com/google/shaderc", base_rev,
-            f"flutter-dep-shaderc-{base_rev[:8]}.tar.gz",
-            destination.removeprefix("engine/src/"),
-            archive_kind="github+gitiles-patch",
-            patch_repository=repository,
-            patch_revision=revision,
-            patch_filename=f"flutter-dep-shaderc-{revision[:8]}.patch.b64",
+    norm_repo = repository.removesuffix(".git")
+    modern = not is_legacy_flutter_347(FLUTTER_VERSION)
+    if modern:
+        fork_key = (destination, norm_repo, revision)
+        fork_entry = REVIEWED_GITILES_FORKS.get(fork_key)
+        if fork_entry is not None:
+            ident, gh_repo, base_rev, patch_label = fork_entry
+            return GitSource(
+                ident,
+                gh_repo,
+                base_rev,
+                f"flutter-dep-{patch_label}-{base_rev[:8]}.tar.gz",
+                destination.removeprefix("engine/src/"),
+                archive_kind="github+gitiles-patch",
+                patch_repository=norm_repo,
+                patch_revision=revision,
+                patch_filename=(
+                    f"flutter-dep-{patch_label}-{revision[:8]}.patch.b64"
+                ),
+            )
+        fork_label = REVIEWED_GITILES_FORK_DESTINATIONS.get(destination)
+        standard_prefixes = (
+            "https://chromium.googlesource.com/",
+            "https://dart.googlesource.com/",
+            "https://skia.googlesource.com/",
+            "https://github.com/",
         )
-    if (
-        destination == "engine/src/flutter/third_party/swiftshader"
-        and reviewed_flutter_350_release(FLUTTER_VERSION)
-    ):
-        # Flutter's SwiftShader fork is one commit above google/swiftshader.
-        if (
-            repository.removesuffix(".git")
-            != "https://flutter.googlesource.com/third_party/swiftshader"
-            or revision != "1be9f83618f8ba258431c0c13d7a083eb193df11"
+        if fork_label is not None and not norm_repo.startswith(
+            standard_prefixes
         ):
-            raise ValueError("unreviewed Flutter swiftshader source revision")
-        base_rev = "a7c547b55474c3d8bde53711eae24ae0e28bbc0a"
-        return GitSource(
-            "SWIFTSHADER", "https://github.com/google/swiftshader", base_rev,
-            f"flutter-dep-swiftshader-{base_rev[:8]}.tar.gz",
-            destination.removeprefix("engine/src/"),
-            archive_kind="github+gitiles-patch",
-            patch_repository=repository.removesuffix(".git"),
-            patch_revision=revision,
-            patch_filename=f"flutter-dep-swiftshader-{revision[:8]}.patch.b64",
-        )
-    if (
-        destination == "engine/src/flutter/third_party/vulkan-deps/glslang/src"
-        and reviewed_flutter_350_release(FLUTTER_VERSION)
-    ):
-        # Flutter's forked glslang commit is one commit above KhronosGroup.
-        if (
-            repository != "https://flutter.googlesource.com/third_party/glslang"
-            or revision != "fdbdca9263a4c09dbfb4a51c76e3e9d9f52bc504"
-        ):
-            raise ValueError("unreviewed Flutter glslang source revision")
-        base_rev = "ce138e2c2d6992b31ff4cd2e955904637785a881"
-        return GitSource(
-            "VK_GLSLANG", "https://github.com/KhronosGroup/glslang", base_rev,
-            f"flutter-dep-vk-glslang-{base_rev[:8]}.tar.gz",
-            destination.removeprefix("engine/src/"),
-            archive_kind="github+gitiles-patch",
-            patch_repository=repository,
-            patch_revision=revision,
-            patch_filename=f"flutter-dep-vk-glslang-{revision[:8]}.patch.b64",
-        )
-    repository = stable_github_repository(repository.removesuffix(".git"))
+            raise ValueError(
+                f"unreviewed Flutter {fork_label} source revision"
+            )
+    repository = stable_github_repository(norm_repo)
     relative = destination.removeprefix("engine/src/")
     repository_name = repository.rstrip("/").rsplit("/", 1)[-1]
     name = SHORT_NAMES.get(repository_name)
     if name is None:
         name = re.sub(r"[^A-Za-z0-9]+", "_", repository_name).strip("_").upper()
-    # Share distfile names with dev-lang/dart for identical dependencies
-    if repository == f"{CHROMIUM_MIRROR}/chromium_deps_icu":
-        filename = f"dart-dep-chromium-icu-{revision[:8]}.tar.gz"
-    elif (
-        repository == f"{CHROMIUM_MIRROR}/chromium_src_third_party_abseil-cpp"
-    ):
-        filename = f"flutter-dep-chromium-abseil-cpp-{revision[:8]}.tar.gz"
-    elif name.startswith("DART_") or name in (
-        "BORINGSSL", "DEVTOOLS_SHARED", "ICU", "ZLIB"
-    ):
-        dist_prefix = "dart-dep-" + name.lower().replace("_", "-")
-        filename = f"{dist_prefix}-{revision[:8]}.tar.gz"
-    else:
-        dist_prefix = "flutter-dep-" + name.lower().replace("_", "-")
-        filename = f"{dist_prefix}-{revision[:8]}.tar.gz"
+    filename = collision_free_distfile_name(
+        repository, name, revision, default_prefix="flutter-dep"
+    )
     return GitSource(name, repository, revision, filename, relative)
 
 
 def stable_github_repository(repository: str) -> str:
     """Return a content-addressed GitHub mirror with stable archive bytes."""
-    external_prefixes = (
-        "https://chromium.googlesource.com/external/github.com/",
-        "https://dart.googlesource.com/external/github.com/",
-        "https://skia.googlesource.com/external/github.com/",
+    return resolve_stable_github_repository(
+        repository,
+        use_chromium_abseil_mirror=not is_legacy_flutter_347(FLUTTER_VERSION),
+        allow_skia_external=True,
     )
-    for prefix in external_prefixes:
-        if repository.startswith(prefix):
-            return "https://github.com/" + repository.removeprefix(prefix)
-
-    mirrors = {
-        "https://boringssl.googlesource.com/boringssl": (
-            "https://github.com/google/boringssl"
-        ),
-        "https://flutter.googlesource.com/third_party/angle": (
-            "https://github.com/google/angle"
-        ),
-        "https://chromium.googlesource.com/angle/angle": (
-            "https://github.com/google/angle"
-        ),
-        "https://chromium.googlesource.com/chromium/deps/icu": (
-            f"{CHROMIUM_MIRROR}/chromium_deps_icu"
-        ),
-        (
-            "https://chromium.googlesource.com/chromium/src/third_party/"
-            "abseil-cpp"
-        ): (
-            f"{CHROMIUM_MIRROR}/chromium_src_third_party_abseil-cpp"
-            if reviewed_flutter_350_release(FLUTTER_VERSION)
-            else "https://github.com/abseil/abseil-cpp"
-        ),
-        "https://chromium.googlesource.com/chromium/src/third_party/zlib": (
-            "https://github.com/gsource-mirror/chromium-src-third_party-zlib"
-        ),
-        "https://chromium.googlesource.com/webm/libwebp": (
-            "https://github.com/webmproject/libwebp"
-        ),
-        "https://dart.googlesource.com/protobuf": (
-            "https://github.com/google/protobuf.dart"
-        ),
-        "https://dart.googlesource.com/sync_http": (
-            "https://github.com/google/sync_http.dart"
-        ),
-        "https://flutter.googlesource.com/third_party/freetype2": (
-            "https://github.com/freetype/freetype"
-        ),
-        "https://flutter.googlesource.com/third_party/harfbuzz": (
-            "https://github.com/harfbuzz/harfbuzz"
-        ),
-        "https://flutter.googlesource.com/third_party/inja": (
-            "https://github.com/pantor/inja"
-        ),
-        "https://flutter.googlesource.com/third_party/json": (
-            "https://github.com/nlohmann/json"
-        ),
-        "https://flutter.googlesource.com/third_party/libjpeg-turbo": (
-            "https://github.com/libjpeg-turbo/libjpeg-turbo"
-        ),
-        "https://flutter.googlesource.com/third_party/libpng": (
-            "https://github.com/pnggroup/libpng"
-        ),
-        "https://flutter.googlesource.com/third_party/libtess2": (
-            "https://github.com/memononen/libtess2"
-        ),
-        "https://skia.googlesource.com/skia": (
-            "https://github.com/google/skia"
-        ),
-        "https://swiftshader.googlesource.com/SwiftShader": (
-            "https://github.com/google/swiftshader"
-        ),
-    }
-    if repository in mirrors:
-        return mirrors[repository]
-
-    dart_prefix = "https://dart.googlesource.com/"
-    if repository.startswith(dart_prefix):
-        return "https://github.com/dart-lang/" + repository.removeprefix(
-            dart_prefix
-        )
-
-    raise ValueError(f"no stable archive mirror for {repository}")
 
 
 def format_tree_destination(destination: str) -> str:
@@ -1121,8 +1116,9 @@ def render(deps_path: Path) -> str:
     namespace = load_deps(deps_path)
     variables = namespace["vars"]
     assert isinstance(variables, dict)
+    errors: list[str] = []
     if variables.get("dart_revision") != DART_REVISION:
-        raise ValueError(
+        errors.append(
             "Pinned Dart SDK revision changed: "
             "expected "
             f"{DART_REVISION!r}, got {variables.get('dart_revision')!r}"
@@ -1130,14 +1126,34 @@ def render(deps_path: Path) -> str:
     reviewed_exclusions = reviewed_exclusions_for_flutter_version(
         FLUTTER_VERSION, reviewed_exclusions_for_dart_revision(DART_REVISION)
     )
+    major_minor = parse_flutter_major_minor(FLUTTER_VERSION)
+    legacy = major_minor == (3, 47)
+    if not legacy and DEVTOOLS_ENGINE_CIPD_DEST in reviewed_exclusions:
+        raw_devtools_rev = variables.get("dart_devtools_rev")
+        if isinstance(raw_devtools_rev, str) and raw_devtools_rev:
+            dt_id, dt_reason = reviewed_exclusions[DEVTOOLS_ENGINE_CIPD_DEST]
+            if dt_id.packages:
+                reviewed_exclusions[DEVTOOLS_ENGINE_CIPD_DEST] = (
+                    cipd_identity(
+                        dt_id.packages[0][0],
+                        f"git_revision:{raw_devtools_rev}",
+                        dt_id.condition,
+                    ),
+                    dt_reason,
+                )
+
     git_sources: list[GitSource] = []
     active_reviews: set[str] = set()
 
     active = active_dependencies(namespace)
-    explicit_vulkan_sources = uses_explicit_vulkan_subpackages(
-        active,
-        require_explicit=reviewed_flutter_350_release(FLUTTER_VERSION),
-    )
+    try:
+        explicit_vulkan_sources = uses_explicit_vulkan_subpackages(
+            active,
+            require_explicit=not legacy,
+        )
+    except ValueError as exc:
+        errors.append(str(exc))
+        explicit_vulkan_sources = not legacy
 
     for destination, dependency in active:
         dep_type = (
@@ -1146,31 +1162,46 @@ def render(deps_path: Path) -> str:
             else "git"
         )
         if dep_type == "cipd":
-            validate_reviewed_exclusion(
-                destination, dependency, reviewed_exclusions
+            exact = legacy or destination in (
+                EXACT_PINNED_ENGINE_EXCLUSIONS | {DEVTOOLS_ENGINE_CIPD_DEST}
             )
-            active_reviews.add(destination)
-            devtools_dest = (
-                "engine/src/flutter/third_party/dart/third_party/devtools"
-            )
-            if destination == devtools_dest:
-                revision = str(variables["dart_devtools_rev"])
-                git_sources.append(
-                    GitSource(
-                        "DEVTOOLS_SHARED",
-                        "https://github.com/flutter/devtools",
-                        revision,
-                        f"dart-dep-devtools-shared-{revision[:8]}.tar.gz",
-                        "flutter/third_party/dart/third_party/devtools/"
-                        "devtools_shared",
-                        "packages/devtools_shared",
-                    )
+            try:
+                validate_reviewed_exclusion(
+                    destination,
+                    dependency,
+                    reviewed_exclusions,
+                    exact_revision=exact,
                 )
+            except ValueError as exc:
+                errors.append(str(exc))
+            active_reviews.add(destination)
+            if destination == DEVTOOLS_ENGINE_CIPD_DEST:
+                if "dart_devtools_rev" not in variables:
+                    errors.append("missing dart_devtools_rev variable in DEPS")
+                else:
+                    revision = str(variables["dart_devtools_rev"])
+                    git_sources.append(
+                        GitSource(
+                            "DEVTOOLS_SHARED",
+                            "https://github.com/flutter/devtools",
+                            revision,
+                            f"dart-dep-devtools-shared-{revision[:8]}.tar.gz",
+                            "flutter/third_party/dart/third_party/devtools/"
+                            "devtools_shared",
+                            "packages/devtools_shared",
+                        )
+                    )
         elif dep_type == "git":
             if destination in reviewed_exclusions:
-                validate_reviewed_exclusion(
-                    destination, dependency, reviewed_exclusions
-                )
+                try:
+                    validate_reviewed_exclusion(
+                        destination,
+                        dependency,
+                        reviewed_exclusions,
+                        exact_revision=legacy,
+                    )
+                except ValueError as exc:
+                    errors.append(str(exc))
                 active_reviews.add(destination)
                 if destination == "engine/src/flutter/third_party/vulkan-deps":
                     if not explicit_vulkan_sources:
@@ -1194,24 +1225,46 @@ def render(deps_path: Path) -> str:
                         )
                     )
             else:
-                git_sources.append(git_source(destination, dependency))
+                try:
+                    git_sources.append(git_source(destination, dependency))
+                except ValueError as exc:
+                    errors.append(str(exc))
         else:
-            raise ValueError(
+            errors.append(
                 f"unsupported DEPS type {dep_type!r} at {destination}"
             )
 
     stale_reviews = sorted(set(reviewed_exclusions) - active_reviews)
     if stale_reviews:
-        raise ValueError(
-            "DEPS exclusion audit is out of date; "
-            f"no-longer-active={stale_reviews}"
-        )
+        if major_minor <= (3, 50):
+            errors.append(
+                "DEPS exclusion audit is out of date; "
+                f"no-longer-active={stale_reviews}"
+            )
+        else:
+            missing_core = sorted(
+                set(stale_reviews) & REQUIRED_MODERN_ENGINE_EXCLUSIONS
+            )
+            if missing_core:
+                errors.append(
+                    "DEPS exclusion audit is out of date; "
+                    f"no-longer-active={missing_core}"
+                )
 
     identifiers: dict[str, GitSource] = {}
     for source in git_sources:
         if source.identifier in identifiers:
-            raise ValueError(f"duplicate source identifier {source.identifier}")
+            errors.append(
+                f"duplicate source identifier {source.identifier}"
+            )
+            continue
         identifiers[source.identifier] = source
+
+    if errors:
+        if len(errors) == 1:
+            raise ValueError(errors[0])
+        joined = "\n".join(f"  - {item}" for item in errors)
+        raise ValueError(f"{len(errors)} DEPS generation blocker(s):\n{joined}")
 
     lines = [BEGIN]
     for identifier, source in sorted(identifiers.items()):

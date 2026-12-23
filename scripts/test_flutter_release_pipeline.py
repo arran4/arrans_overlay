@@ -308,6 +308,31 @@ class FlutterReleasePipelineTest(unittest.TestCase):
             for cmd in commands:
                 self.assertNotIn("-f", cmd)
 
+            # Recoverable dispatch only runs missing workflows for remote head SHA.
+            sha = "c" * 40
+            dispatched_cmds = []
+            def recoverable_run(cmd, **kwargs):
+                if cmd[:3] == ["git", "ls-remote", "--heads"]:
+                    return updater.subprocess.CompletedProcess(cmd, 0, f"{sha}\trefs/heads/branch-foo\n")
+                if cmd[:3] == ["gh", "run", "list"]:
+                    wf = cmd[cmd.index("--workflow") + 1]
+                    if wf == "flutter-engine-dart-pin-regression.yaml":
+                        return updater.subprocess.CompletedProcess(
+                            cmd, 0, json.dumps([{"headSha": sha, "status": "in_progress", "conclusion": None}])
+                        )
+                    return updater.subprocess.CompletedProcess(cmd, 0, "[]")
+                dispatched_cmds.append(cmd)
+                return updater.subprocess.CompletedProcess(cmd, 0, "")
+
+            with patch.object(updater, "run_cmd", side_effect=recoverable_run):
+                dispatched = updater.trigger_release_validation(
+                    "branch-foo", "3.47.8", repo_root=Path(tmp), force=False
+                )
+            self.assertEqual(
+                dispatched,
+                ["dev-libs-flutter-engine-source-test.yaml", "dev-lang-flutter-source-test.yaml"],
+            )
+
     def test_e2e_refresh_historical_branch_simulation(self):
         """Simulate refreshing an older PR branch that has old generator scripts without --release-spec."""
         spec = release_3_47_8()

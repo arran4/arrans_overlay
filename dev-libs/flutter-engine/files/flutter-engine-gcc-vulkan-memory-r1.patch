@@ -1,0 +1,22 @@
+--- a/flutter/impeller/renderer/backend/vulkan/vk.h
++++ b/flutter/impeller/renderer/backend/vulkan/vk.h
+@@ -5,6 +5,8 @@
+ #ifndef FLUTTER_IMPELLER_RENDERER_BACKEND_VULKAN_VK_H_
+ #define FLUTTER_IMPELLER_RENDERER_BACKEND_VULKAN_VK_H_
+ 
++#include <memory>
++
+ #include "flutter/fml/build_config.h"
+ #include "flutter/fml/logging.h"
+ 
+--- a/flutter/impeller/renderer/backend/vulkan/debug_report_vk.h
++++ b/flutter/impeller/renderer/backend/vulkan/debug_report_vk.h
+@@ -5,6 +5,8 @@
+ #ifndef FLUTTER_IMPELLER_RENDERER_BACKEND_VULKAN_DEBUG_REPORT_VK_H_
+ #define FLUTTER_IMPELLER_RENDERER_BACKEND_VULKAN_DEBUG_REPORT_VK_H_
+ 
++#include <memory>
++
+ #include "impeller/renderer/backend/vulkan/vk.h"
+ 
+ namespace impeller {
