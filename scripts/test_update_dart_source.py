@@ -242,7 +242,7 @@ class DartUpdaterTest(unittest.TestCase):
             root = Path(td)
             self.make_repo(root)
             (root / "scripts").mkdir()
-            for helper in ("generate_dart_ebuild.py", "source_mirrors.py"):
+            for helper in ("generate_dart_ebuild.py", "source_mirrors.py", "source_update_utils.py"):
                 (root / "scripts" / helper).write_text(
                     (real_root / "scripts" / helper).read_text()
                 )
