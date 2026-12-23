@@ -16,6 +16,18 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - name: Confirm workflow refresh does not recreate retired updater
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          version=$(curl -fsSL https://api.github.com/repos/arran4/arrans_overlay_workflow_builder/releases/latest | jq -er .tag_name)
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          curl -fsSL "https://github.com/arran4/arrans_overlay_workflow_builder/releases/download/$version/arrans_overlay_workflow_builder_${version#v}_linux_amd64.tar.gz" -o "$tmp/builder.tar.gz"
+          tar -xzf "$tmp/builder.tar.gz" -C "$tmp" overlay_workflow_builder_generator
+          mkdir "$tmp/workflows"
+          "$tmp/overlay_workflow_builder_generator" generate workflows -input-file current.config -output-dir "$tmp/workflows"
+          test ! -e "$tmp/workflows/app-admin-chezmoi-bin-update.yaml"
       - name: Verify migration in disposable Gentoo amd64 stage3
         run: |
           docker pull gentoo/stage3:latest
