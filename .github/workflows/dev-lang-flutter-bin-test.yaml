@@ -175,6 +175,33 @@ jobs:
               cd app
               flutter build web
               test -f build/web/index.html
+              cd ..
+
+              # The regular (non-empty) project also consumes packaged PNG
+              # templates and flutter_test. An escaped path makes this exercise
+              # URI relocation, not just string substitution of plain paths.
+              export XDG_CACHE_HOME="$HOME/cache with spaces"
+              flutter create --offline --platforms=web widget_app
+              test -s widget_app/web/icons/Icon-maskable-192.png
+              icon_candidates=$(find "$XDG_CACHE_HOME/flutter/pub-cache/hosted" -type f \
+                -path "*/flutter_template_images-*/templates/app/web/icons/Icon-maskable-192.png" -print -quit)
+              test -n "$icon_candidates"
+              cmp "$icon_candidates" widget_app/web/icons/Icon-maskable-192.png
+
+              tool_config=$(find "$XDG_CACHE_HOME/flutter/${TEST_PV}/bin-cache" -maxdepth 1 \
+                -name "flutter-tools-${TEST_PVR}-*.json" -print -quit)
+              test -s "$tool_config"
+              grep -F "cache%20with%20spaces/flutter/pub-cache/" "$tool_config" >/dev/null
+
+              cd widget_app
+              flutter test --no-pub --reporter expanded
+              # On SDKs with the lightweight-engine runner, passing two files
+              # exercises the tool/project package-config merge explicitly.
+              if flutter test --help --verbose | grep -F -- "--experimental-faster-testing" > /dev/null; then
+                cp test/widget_test.dart test/second_widget_test.dart
+                flutter test --no-pub --experimental-faster-testing --reporter expanded
+                test -s build/isolate_spawning_tester/.dart_tool/package_config.json
+              fi
             '
 
       - name: Verify package-managed SDK was unchanged
