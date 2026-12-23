@@ -29,27 +29,18 @@ from generate_dart_ebuild import (
 )
 
 from source_update_utils import (
+    parse_gentoo_version,
+    compare_versions,
+    run_cmd,
+    check_branch_exists as _check_branch_exists,
+    check_pr_exists as _check_pr_exists,
+    check_superseding_release as _check_superseding_release,
+    close_superseding_releases as _close_superseding_releases,
     carry_forward_versioned_files,
     ensure_pr_validation_dispatched,
     inherit_previous_patch_files,
     pr_checks_all_passed,
 )
-
-def parse_gentoo_version(version: str):
-    import re
-    match = re.match(r'^(\d+(?:\.\d+)*)(?:-r(\d+))?$', version)
-    if not match: return ([0], 0)
-    return ([int(x) for x in match.group(1).split('.')], int(match.group(2)) if match.group(2) else 0)
-
-def compare_versions(v1: str, v2: str) -> int:
-    p1 = parse_gentoo_version(v1)
-    p2 = parse_gentoo_version(v2)
-    if p1[0] > p2[0]: return 1
-    if p1[0] < p2[0]: return -1
-    if p1[1] > p2[1]: return 1
-    if p1[1] < p2[1]: return -1
-    return 0
-
 
 # Adjust path so we can import the generator module if needed
 sys.path.insert(0, str(Path(__file__).parent))
@@ -79,12 +70,6 @@ def fetch_upstream_dart_sdk_tag(version: str) -> str | None:
         return None
     sdk_tag = variables.get("sdk_tag")
     return sdk_tag if isinstance(sdk_tag, str) else None
-
-def run_cmd(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
-    logging.info(f"Running: {' '.join(cmd)}")
-    kwargs.setdefault("check", True)
-    kwargs.setdefault("text", True)
-    return subprocess.run(cmd, **kwargs)
 
 def get_dart_release(version: str = None) -> dict:
     logging.info(f"Fetching Dart release metadata from {DART_VERSION_URL}")
@@ -125,86 +110,17 @@ def ebuild_exists(version: str, orig_root) -> bool:
         return True
     return False
 
-def check_dart_compatibility(required_sdk: str) -> bool:
-    '''Enforce Flutter SDK constraints against the current main Dart installation.'''
-    # In a full implementation, we'd parse the SDK range from pubspec.lock
-    # and compare it against our ebuild tree. For now, we return True as a placeholder.
-    return True
-
 def check_superseding_release(pkg: str, version: str) -> bool:
-    '''Detect if older updates are pending.'''
-    try:
-        cmd = ["gh", "pr", "list", "--state", "open", "--search", f"auto-update-{pkg}-", "--json", "title,url,headRefName"]
-        result = run_cmd(cmd, capture_output=True)
-        import json
-        prs = json.loads(result.stdout)
-
-        for pr in prs:
-            pr_branch = pr["headRefName"]
-            if not pr_branch.startswith(f"auto-update-{pkg}-"):
-                continue
-            pr_version = pr_branch.split(f"auto-update-{pkg}-")[-1]
-            if compare_versions(pr_version, version) == -1:
-                logging.info(f"Found older PR: {pr['url']} (version: {pr_version}) that will be superseded.")
-            elif compare_versions(pr_version, version) == 1:
-                logging.info(f"Found newer PR: {pr['url']} (version: {pr_version}). This run is superseded.")
-                return True
-        return False
-    except subprocess.CalledProcessError as e:
-        logging.error(f"gh CLI error: {e}")
-        raise
-    except FileNotFoundError:
-        logging.error("gh CLI not found")
-        raise
+    return _check_superseding_release(run_cmd, pkg, version)
 
 def close_superseding_releases(pkg: str, version: str):
-    '''Close older updates.'''
-    try:
-        cmd = ["gh", "pr", "list", "--state", "open", "--search", f"auto-update-{pkg}-", "--json", "title,url,headRefName"]
-        result = run_cmd(cmd, capture_output=True)
-        import json
-        prs = json.loads(result.stdout)
-
-        for pr in prs:
-            pr_branch = pr["headRefName"]
-            if not pr_branch.startswith(f"auto-update-{pkg}-"):
-                continue
-            pr_version = pr_branch.split(f"auto-update-{pkg}-")[-1]
-            if compare_versions(pr_version, version) == -1:
-                logging.info(f"Closing superseded PR: {pr['url']} (version: {pr_version})")
-                run_cmd(["gh", "pr", "close", pr_branch, "--comment", f"Superseded by {version}"])
-    except subprocess.CalledProcessError as e:
-        logging.error(f"gh CLI error: {e}")
-        raise
-    except FileNotFoundError:
-        logging.error("gh CLI not found")
-        raise
+    return _close_superseding_releases(run_cmd, pkg, version)
 
 def check_branch_exists(branch_name: str) -> bool:
-    try:
-        res = run_cmd(["git", "ls-remote", "--exit-code", "--heads", "origin", f"refs/heads/{branch_name}"], check=False, capture_output=True)
-        if res.returncode == 0:
-            return True
-        elif res.returncode == 2:
-            return False
-        else:
-            logging.error("Failed to query remote branches.")
-            sys.exit(1)
-    except Exception as e:
-        logging.error(f"Failed to query remote branches: {e}")
-        sys.exit(1)
+    return _check_branch_exists(run_cmd, branch_name)
 
 def check_pr_exists(branch_name: str) -> bool:
-    try:
-        res = run_cmd(["gh", "pr", "list", "--head", branch_name, "--json", "url", "--state", "open"], check=True, capture_output=True)
-        prs = json.loads(res.stdout)
-        return len(prs) > 0
-    except subprocess.CalledProcessError as e:
-        logging.error(f"gh CLI error: {e}")
-        raise
-    except FileNotFoundError:
-        logging.error("gh CLI not available. Failing closed.")
-        sys.exit(1)
+    return _check_pr_exists(run_cmd, branch_name)
 
 def create_virtual_dart(version: str, work_root):
     # Resolve only providers actually packaged at this exact SDK version.
