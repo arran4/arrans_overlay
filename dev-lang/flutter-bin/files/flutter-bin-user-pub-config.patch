@@ -172,6 +172,26 @@ index c1ec3b9..92755f8 100644
 +    final File realmFile = getRoot().childFile('$artifactName.realm');
      return realmFile.existsSync() ? realmFile.readAsStringSync().trim() : '';
    }
+diff --git a/packages/flutter_tools/lib/src/dart/package_map.dart b/packages/flutter_tools/lib/src/dart/package_map.dart
+index 422afbc..3976523 100644
+--- a/packages/flutter_tools/lib/src/dart/package_map.dart
++++ b/packages/flutter_tools/lib/src/dart/package_map.dart
+@@ -52,4 +52,15 @@ Future<PackageConfig> currentPackageConfig() async {
+ }
+
++/// Locates the SDK tool's own package configuration, not a project's config.
++File flutterToolPackageConfig(
++  FileSystem fileSystem,
++  String flutterRoot, {
++  String? userConfigPath,
++}) => fileSystem.file(
++  userConfigPath ??
++      globals.platform.environment['FLUTTER_TOOL_PACKAGE_CONFIG'] ??
++      fileSystem.path.join(flutterRoot, 'packages', 'flutter_tools', '.dart_tool', 'package_config.json'),
++);
++
+ /// Locates the `.dart_tool/package_config.json` relevant to [dir].
+ ///
 diff --git a/packages/flutter_tools/lib/src/dart/pub.dart b/packages/flutter_tools/lib/src/dart/pub.dart
 index 930999c..eaaaf08 100644
 --- a/packages/flutter_tools/lib/src/dart/pub.dart
@@ -190,7 +210,7 @@ index 930999c..eaaaf08 100644
        'dart-sdk',
        'bin',
 diff --git a/packages/flutter_tools/lib/src/flutter_cache.dart b/packages/flutter_tools/lib/src/flutter_cache.dart
-index 1dffef3..a40a3ba 100644
+index 1dffef3..d6fb774 100644
 --- a/packages/flutter_tools/lib/src/flutter_cache.dart
 +++ b/packages/flutter_tools/lib/src/flutter_cache.dart
 @@ -58,4 +58,5 @@ class FlutterCache extends Cache {
@@ -208,21 +228,28 @@ index 1dffef3..a40a3ba 100644
 +       super(DevelopmentArtifact.universal);
 
    final String Function() _flutterRoot;
-@@ -83,9 +86,12 @@ class PubDependencies extends ArtifactSet {
+@@ -83,15 +86,12 @@ class PubDependencies extends ArtifactSet {
    final Pub Function() _pub;
    final FlutterProjectFactory _projectFactory;
 +  final String? Function()? _packageConfigPath;
 
    @override
    Future<bool> isUpToDate(FileSystem fileSystem) async {
-+    // The packaged launcher resolves the immutable template into the user cache.
-+    final String? userConfigPath = _packageConfigPath?.call();
-     final File toolPackageConfig = fileSystem.file(
+-    final File toolPackageConfig = fileSystem.file(
 -      fileSystem.path.join(
-+      userConfigPath ?? fileSystem.path.join(
-         _flutterRoot(),
-         'packages',
-@@ -125,11 +131,8 @@ class PubDependencies extends ArtifactSet {
+-        _flutterRoot(),
+-        'packages',
+-        'flutter_tools',
+-        '.dart_tool',
+-        'package_config.json',
+-      ),
++    final File toolPackageConfig = flutterToolPackageConfig(
++      fileSystem,
++      _flutterRoot(),
++      userConfigPath: _packageConfigPath?.call(),
+     );
+     if (!toolPackageConfig.existsSync()) {
+@@ -125,11 +125,8 @@ class PubDependencies extends ArtifactSet {
      bool offline = false,
    }) async {
 -    await _pub().get(
@@ -238,6 +265,48 @@ index 1dffef3..a40a3ba 100644
 +      'cache is incomplete.',
      );
    }
+diff --git a/packages/flutter_tools/lib/src/template.dart b/packages/flutter_tools/lib/src/template.dart
+index de5b9aa..c7d6a52 100644
+--- a/packages/flutter_tools/lib/src/template.dart
++++ b/packages/flutter_tools/lib/src/template.dart
+@@ -40,16 +40,6 @@ class TemplatePathProvider {
+   /// if 'name' is null, return the parent template directory.
+   Future<Directory> imageDirectory(String? name, FileSystem fileSystem, Logger logger) async {
+-    final String toolPackagePath = fileSystem.path.join(
+-      Cache.flutterRoot!,
+-      'packages',
+-      'flutter_tools',
+-    );
+-    final String packageFilePath = fileSystem.path.join(
+-      toolPackagePath,
+-      '.dart_tool',
+-      'package_config.json',
+-    );
+     final PackageConfig packageConfig = await loadPackageConfigWithLogging(
+-      fileSystem.file(packageFilePath),
++      flutterToolPackageConfig(fileSystem, Cache.flutterRoot!),
+       logger: logger,
+     );
+diff --git a/packages/flutter_tools/lib/src/test/runner.dart b/packages/flutter_tools/lib/src/test/runner.dart
+index 1d94f96..26ea6aa 100644
+--- a/packages/flutter_tools/lib/src/test/runner.dart
++++ b/packages/flutter_tools/lib/src/test/runner.dart
+@@ -18,4 +18,5 @@ import '../base/terminal.dart';
+ import '../build_info.dart';
+ import '../cache.dart';
++import '../dart/package_map.dart';
+ import '../compile.dart';
+ import '../context/tool_context.dart';
+@@ -242,8 +243,5 @@ interface class FlutterTestRunner {
+     // The flutter_tools package_config.json is guaranteed to include
+     // package:ffi and package:test_core.
+-    final File flutterToolsPackageConfigFile = fs
+-        .directory(fs.path.join(Cache.flutterRoot!, 'packages', 'flutter_tools'))
+-        .childDirectory('.dart_tool')
+-        .childFile('package_config.json');
++    final File flutterToolsPackageConfigFile = flutterToolPackageConfig(fs, Cache.flutterRoot!);
+     final PackageConfig flutterToolsPackageConfig = PackageConfig.parseBytes(
+       flutterToolsPackageConfigFile.readAsBytesSync(),
 diff --git a/packages/flutter_tools/lib/src/version.dart b/packages/flutter_tools/lib/src/version.dart
 index db94eb5..0c8bd8c 100644
 --- a/packages/flutter_tools/lib/src/version.dart
