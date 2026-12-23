@@ -154,7 +154,7 @@ assert '--volume "$RUNNER_TEMP/gentoo-build-logs:/ci-logs:rw"' in workflow
 assert "docker cp gentoo:/var/log/portage" in workflow
 assert "docker cp gentoo:/var/log/emerge.log" in workflow
 assert "name: gentoo-build-logs-${{ matrix.cache_id }}" in workflow
-assert "retention-days: 2" in workflow
+assert "retention-days: 1" in workflow
 assert "actions/upload-artifact@v4" in workflow
 assert 'flutter_pvr=${PKG#=virtual/flutter-}' in workflow
 assert 'flutter_version=${flutter_pvr%-r[0-9]*}' in workflow
