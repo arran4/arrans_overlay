@@ -310,30 +310,31 @@ def evaluate_virtual_flutter_prereq(pkg_atom, overlay_dir):
     prereq, _, source_only = last_line.partition(":")
     return prereq, (source_only == "true")
 
-# Coverage for 3.47.2, 3.47.8, and variations
-assert evaluate_virtual_flutter_prereq("=virtual/flutter-3.47.2", ".") == ("~dev-lang/flutter-bin-3.47.2", False)
-assert evaluate_virtual_flutter_prereq("=virtual/flutter-3.47.2-r1", ".") == ("~dev-lang/flutter-bin-3.47.2", False)
-assert evaluate_virtual_flutter_prereq("=virtual/flutter-3.47.8", ".") == ("~dev-lang/flutter-bin-3.47.8", False)
-assert evaluate_virtual_flutter_prereq("=virtual/flutter-3.47.8-r1", ".") == ("~dev-lang/flutter-bin-3.47.8", False)
-assert evaluate_virtual_flutter_prereq("=virtual/flutter-3.47.8-r2::arrans-overlay", ".") == ("~dev-lang/flutter-bin-3.47.8", False)
-# Boundary and non-matching tests
-assert evaluate_virtual_flutter_prereq("=virtual/flutter-3.47.80", ".") == ("", True)
-assert evaluate_virtual_flutter_prereq("=dev-lang/flutter-3.47.8", ".") == ("", False)
-
-# Coverage for future versions (with and without matching binary provider)
+# Exercise provider selection independently of daily dedupe's working tree.
 import tempfile
 from pathlib import Path
 with tempfile.TemporaryDirectory() as tmp_dir:
     bin_dir = Path(tmp_dir) / "dev-lang" / "flutter-bin"
     bin_dir.mkdir(parents=True)
+    (bin_dir / "flutter-bin-3.47.2-r1.ebuild").touch()
+    (bin_dir / "flutter-bin-3.47.8.ebuild").touch()
     (bin_dir / "flutter-bin-3.50.0.ebuild").touch()
     (bin_dir / "flutter-bin-4.0.0-r1.ebuild").touch()
-    # Future version with unrevisioned binary provider
-    assert evaluate_virtual_flutter_prereq("=virtual/flutter-3.50.0", tmp_dir) == ("~dev-lang/flutter-bin-3.50.0", False)
-    # Future version with revisioned binary provider
-    assert evaluate_virtual_flutter_prereq("=virtual/flutter-4.0.0", tmp_dir) == ("~dev-lang/flutter-bin-4.0.0", False)
-    # Future version without binary provider does not invent compatibility and marks source-only pretend
+
+    for version in ("3.47.2", "3.47.2-r1", "3.47.8", "3.47.8-r1",
+                    "3.47.8-r2::arrans-overlay", "3.50.0", "4.0.0"):
+        base_version = version.split("-r", 1)[0]
+        assert evaluate_virtual_flutter_prereq(
+            f"=virtual/flutter-{version}", tmp_dir
+        ) == (f"~dev-lang/flutter-bin-{base_version}", False)
+
+    # A surviving source-only virtual is not tied to a retired binary version.
+    (bin_dir / "flutter-bin-3.47.2-r1.ebuild").unlink()
+    assert evaluate_virtual_flutter_prereq("=virtual/flutter-3.47.2", tmp_dir) == ("", True)
+    assert evaluate_virtual_flutter_prereq("=virtual/flutter-3.47.2-r1", tmp_dir) == ("", True)
+    assert evaluate_virtual_flutter_prereq("=virtual/flutter-3.47.80", tmp_dir) == ("", True)
     assert evaluate_virtual_flutter_prereq("=virtual/flutter-4.1.0", tmp_dir) == ("", True)
+    assert evaluate_virtual_flutter_prereq("=dev-lang/flutter-3.47.8", tmp_dir) == ("", False)
 
 # Regression coverage: Flutter source targets receive extended timeout and
 # share the 'flutter' cache lineage, while virtual/flutter and binary flutter
