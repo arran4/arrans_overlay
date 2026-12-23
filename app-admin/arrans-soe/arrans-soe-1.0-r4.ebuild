@@ -13,7 +13,7 @@ SLOT="0"
 KEYWORDS="~amd64"
 
 RDEPEND="
-	|| ( app-admin/chezmoi app-admin/chezmoi-bin )
+	app-admin/chezmoi
 	app-admin/g2-bin
 	app-admin/sudo
 	app-arch/unzip

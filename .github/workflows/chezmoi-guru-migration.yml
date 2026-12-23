@@ -6,6 +6,7 @@ on:
       - scripts/test_chezmoi_guru_migration.sh
       - metadata/news/2026-12-23-chezmoi-guru/2026-12-23-chezmoi-guru.en.txt
       - app-admin/chezmoi-bin/**
+      - app-admin/arrans-soe/**
       - current.config
       - .github/workflows/app-admin-chezmoi-bin-update.yaml
 permissions:
@@ -16,6 +17,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Confirm workflow refresh does not recreate retired updater
         run: |
           set -euo pipefail
@@ -30,11 +33,20 @@ jobs:
           test ! -e "$tmp/workflows/app-admin-chezmoi-bin-update.yaml"
       - name: Verify migration in disposable Gentoo amd64 stage3
         run: |
+          set -euo pipefail
+          # Use the exact old package from history, not a copy in the new tree.
+          legacy=$(mktemp -d)
+          trap 'rm -rf "$legacy"' EXIT
+          git archive 5798e2cb64827a72c2e07e0e9ffd512aa8d554d5 app-admin/chezmoi-bin | tar -x -C "$legacy"
+          mkdir -p "$legacy/profiles" "$legacy/metadata"
+          printf '%s\n' arrans-overlay > "$legacy/profiles/repo_name"
+          printf '%s\n' 'masters = gentoo guru' 'thin-manifests = true' 'sign-manifests = false' > "$legacy/metadata/layout.conf"
           docker pull gentoo/stage3:latest
           docker pull gentoo/portage:latest
           docker create --name chezmoi-portage gentoo/portage:latest
           docker run --rm --volumes-from chezmoi-portage \
             --volume "${GITHUB_WORKSPACE}:/var/db/repos/arrans-overlay:ro" \
+            --volume "$legacy:/var/db/repos/chezmoi-legacy:ro" \
             gentoo/stage3:latest bash /var/db/repos/arrans-overlay/scripts/test_chezmoi_guru_migration.sh
       - name: Remove disposable Portage container
         if: always()
