@@ -11,12 +11,8 @@ inherit multiprocessing
 DESCRIPTION="Flutter SDK - cross-platform UI framework (built from source)"
 HOMEPAGE="https://flutter.dev/ https://github.com/flutter/flutter"
 
-FLUTTER_GIT_COMMIT="737ba8f885dc774b53b442759999a312c9461e4e"
-FLUTTER_ENGINE_REV="cf636b1dfb818dd6a3ff16e390e93b1a036969c8"
-FLUTTER_RELEASE_DATE="2026-10-23T19:02:25.384067Z"
-FLUTTER_DART_SDK_VERSION="3.13.7"
-FLUTTER_ENGINE_COMMIT_DATE="2026-10-23T02:13:38Z"
-FLUTTER_FRAMEWORK_COMMIT_DATE="2026-10-23T04:37:31Z"
+FLUTTER_GIT_COMMIT="d3b14c876900e553bc736ca19295fc09e3853e8e"
+FLUTTER_ENGINE_REV="a804b261645ef8c13eb3d5c44a5c2fb0340c5539"
 
 # BEGIN GENERATED FLUTTER PUB DEPS
 FLUTTER_FONTS_REV="3012db47f3130e62f7cc0beabff968a33cbec8d8"
@@ -54,9 +50,9 @@ SRC_URI="
 	${PUB_URI}/dart_service_protocol_shared-0.0.3.tar.gz
 	${PUB_URI}/dart_style-3.1.7.tar.gz
 	${PUB_URI}/data_assets-0.20.0.tar.gz
-	${PUB_URI}/dds-5.4.0.tar.gz
+	${PUB_URI}/dds-5.3.0.tar.gz
 	${PUB_URI}/dds_service_extensions-2.1.0.tar.gz
-	${PUB_URI}/devtools_shared-13.1.0.tar.gz
+	${PUB_URI}/devtools_shared-12.1.0.tar.gz
 	${PUB_URI}/dtd-4.0.0.tar.gz
 	${PUB_URI}/dwds-27.1.2.tar.gz
 	${PUB_URI}/extension_discovery-2.1.0.tar.gz
@@ -141,9 +137,8 @@ IUSE=""
 
 RDEPEND="
 	!dev-lang/flutter-bin
-	~dev-libs/flutter-engine-3.47.8
-	>=virtual/dart-3.13.7:=
-	<virtual/dart-3.14.0
+	~dev-libs/flutter-engine-3.47.2
+	virtual/dart
 	app-arch/tar
 	app-arch/unzip
 	dev-vcs/git
@@ -154,8 +149,7 @@ RDEPEND="
 BDEPEND="
 	app-arch/tar
 	app-arch/unzip
-	>=virtual/dart-3.13.7
-	<virtual/dart-3.14.0
+	virtual/dart
 	dev-vcs/git
 	sys-apps/which
 "
@@ -222,20 +216,18 @@ src_prepare() {
 	printf '%s:\n' "${FLUTTER_GIT_COMMIT}" \
 		> "${cache_dir}/flutter_tools.stamp" || die
 
-	local build_date="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-	local build_time_ms="$(date +%s000)"
-
 	cat <<-EOF > "${cache_dir}/flutter.version.json" || die
 	{
 		"frameworkVersion": "${PV}",
 		"channel": "stable",
 		"repositoryUrl": "https://github.com/flutter/flutter.git",
 		"frameworkRevision": "${FLUTTER_GIT_COMMIT}",
-		"frameworkCommitDate": "${FLUTTER_FRAMEWORK_COMMIT_DATE}",
+		"frameworkCommitDate": "2026-02-12 14:14:02 -0800",
 		"engineRevision": "${FLUTTER_ENGINE_REV}",
-		"engineCommitDate": "${FLUTTER_ENGINE_COMMIT_DATE}",
-		"engineBuildDate": "${build_date}",
-		"dartSdkVersion": "${FLUTTER_DART_SDK_VERSION}",
+		"engineCommitDate": "2026-08-26 11:46:13.000Z",
+		"engineContentHash": "${FLUTTER_ENGINE_REV}",
+		"engineBuildDate": "2026-08-26 11:46:13.000",
+		"dartSdkVersion": "3.13.3",
 		"devToolsVersion": "2.60.0",
 		"flutterVersion": "${PV}"
 	}
@@ -243,10 +235,11 @@ src_prepare() {
 
 	cat <<-EOF > "${cache_dir}/engine_stamp.json" || die
 	{
-		"build_date": "${build_date}",
-		"build_time_ms": ${build_time_ms},
+		"build_date": "2026-08-26T11:46:13",
+		"build_time_ms": 1787744773000,
 		"git_revision": "${FLUTTER_ENGINE_REV}",
-		"git_revision_date": "${FLUTTER_ENGINE_COMMIT_DATE}"
+		"git_revision_date": "2026-08-26 11:46:13-07:00",
+		"content_hash": "${FLUTTER_ENGINE_REV}"
 	}
 	EOF
 
@@ -304,7 +297,7 @@ src_install() {
 	fperms 0755 /opt/flutter/bin/dart
 
 	sed -e "s/@PV@/${PV}/g" -e "s/@PVR@/${PVR}/g" \
-		"${FILESDIR}/flutter-wrapper" > "${T}/flutter" || die
+		"${FILESDIR}/flutter-wrapper-cache-v2" > "${T}/flutter" || die
 	dobin "${T}/flutter"
 
 	dodir /opt/bin

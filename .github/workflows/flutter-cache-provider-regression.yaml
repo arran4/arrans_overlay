@@ -1,0 +1,20 @@
+name: Flutter SDK cache provider regression
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    paths:
+      - 'dev-lang/flutter/**'
+      - 'dev-lang/flutter-bin/**'
+      - 'scripts/test_flutter_cache_provider.py'
+      - '.github/workflows/flutter-cache-provider-regression.yaml'
+
+jobs:
+  check-cache-providers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Exercise the actual launchers with two SDK fixtures
+        run: python3 scripts/test_flutter_cache_provider.py -v

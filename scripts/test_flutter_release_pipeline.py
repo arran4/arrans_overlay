@@ -20,7 +20,7 @@ from flutter_release_spec import FlutterReleaseSpec
 
 
 ROOT = SCRIPTS.parent
-FLUTTER_OLD = ROOT / "dev-lang/flutter/flutter-3.47.2-r1.ebuild"
+FLUTTER_OLD = ROOT / "dev-lang/flutter/flutter-3.47.2-r2.ebuild"
 ENGINE_OLD = ROOT / "dev-libs/flutter-engine/flutter-engine-3.47.2-r1.ebuild"
 
 

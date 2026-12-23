@@ -349,6 +349,7 @@ docker exec \
 	--env XDG_CACHE_HOME=/home/fluttertest/.cache \
 	--env CI=true \
 	--env EXPECTED_FLUTTER_VERSION="${flutter_version}" \
+	--env EXPECTED_FLUTTER_PVR="${flutter_source_pvr}" \
 	--env EXPECTED_ENGINE_REV="${expected_engine_rev}" \
 	--env EXPECTED_DART_VERSION="${expected_dart_version}" \
 	--workdir /home/fluttertest \
@@ -368,25 +369,43 @@ fi
 # 2. flutter doctor checks
 flutter doctor --suppress-analytics
 
-# 3. Verify user cache layout and symlink preserving
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/dart-sdk"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/artifacts/engine/linux-x64"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/artifacts/engine/linux-x64-profile"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/artifacts/engine/linux-x64-release"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/artifacts/engine/common/flutter_patched_sdk"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/artifacts/engine/common/flutter_patched_sdk_product"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/pkg/sky_engine"
-test -w "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache"
+# 3. Verify provider-specific user cache layout and symlink preserving
+sdk_cache="${XDG_CACHE_HOME}/flutter/source/${EXPECTED_FLUTTER_PVR}/bin-cache"
+test -L "${sdk_cache}/dart-sdk"
+test -L "${sdk_cache}/artifacts/engine/linux-x64"
+test -L "${sdk_cache}/artifacts/engine/linux-x64-profile"
+test -L "${sdk_cache}/artifacts/engine/linux-x64-release"
+test -L "${sdk_cache}/artifacts/engine/common/flutter_patched_sdk"
+test -L "${sdk_cache}/artifacts/engine/common/flutter_patched_sdk_product"
+test -L "${sdk_cache}/pkg/sky_engine"
+test -w "${sdk_cache}"
 test ! -w /opt/flutter
 
 # Verify stamps
-test "$(cat "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/.gentoo-flutter-seed-version")" = "${EXPECTED_FLUTTER_VERSION}"
-test "$(cat "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-seed-version")" = "${EXPECTED_FLUTTER_VERSION}"
+test "$(cat "${sdk_cache}/.gentoo-sdk-identity")" = "source:${EXPECTED_FLUTTER_PVR}"
+test "$(cat "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-seed-version")" = "${EXPECTED_FLUTTER_PVR}"
 
-# 4. Cache refresh on stale stamp
-echo "stale" > "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/.gentoo-flutter-seed-version"
+# 4. Foreign SDK identity refuses reuse without replacing existing data.
+before=$(sha256sum "${sdk_cache}/flutter_tools.snapshot")
+printf '%s\n' "binary:${EXPECTED_FLUTTER_PVR}" > "${sdk_cache}/.gentoo-sdk-identity"
+if flutter --version > /tmp/flutter-foreign-cache.log 2>&1; then
+	echo "foreign SDK cache was accepted" >&2
+	exit 1
+fi
+grep -F "choose a fresh FLUTTER_CACHE_DIR" /tmp/flutter-foreign-cache.log
+test "$(sha256sum "${sdk_cache}/flutter_tools.snapshot")" = "${before}"
+test "$(cat "${sdk_cache}/.gentoo-sdk-identity")" = "binary:${EXPECTED_FLUTTER_PVR}"
+printf '%s\n' "source:${EXPECTED_FLUTTER_PVR}" > "${sdk_cache}/.gentoo-sdk-identity"
 flutter --version
-test "$(cat "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/.gentoo-flutter-seed-version")" = "${EXPECTED_FLUTTER_VERSION}"
+# A caller's already populated Pub directory is not reseeded destructively.
+explicit_pub="${HOME}/custom-pub"
+mkdir -p "${explicit_pub}"
+printf '%s\n' "caller data" > "${explicit_pub}/canary"
+chmod 400 "${explicit_pub}/canary"
+PUB_CACHE="${explicit_pub}" FLUTTER_CACHE_DIR="${HOME}/custom-sdk" flutter --version
+test "$(cat "${explicit_pub}/canary")" = "caller data"
+test "$(stat -c %a "${explicit_pub}/canary")" = 400
+test "$(cat "${HOME}/custom-sdk/.gentoo-sdk-identity")" = "source:${EXPECTED_FLUTTER_PVR}"
 
 # 5. Offline sample app create and build
 flutter create --offline --empty --platforms=linux app

@@ -96,16 +96,16 @@ jobs:
               flutter --version
 
               # 2. Verify cache structure and permissions
-              test -x "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/dart-sdk/bin/dart"
-              test -f "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/flutter_tools.snapshot"
-              test -w "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache"
+              test -x "${XDG_CACHE_HOME}/flutter/binary/${TEST_PVR}/bin-cache/dart-sdk/bin/dart"
+              test -f "${XDG_CACHE_HOME}/flutter/binary/${TEST_PVR}/bin-cache/flutter_tools.snapshot"
+              test -w "${XDG_CACHE_HOME}/flutter/binary/${TEST_PVR}/bin-cache"
               test ! -w /opt/flutter
 
               # 3. Verify seed stamps record the full package revision (PVR)
-              test "$(cat "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/.gentoo-flutter-seed-version")" = "${TEST_PVR}"
+              test "$(cat "${XDG_CACHE_HOME}/flutter/binary/${TEST_PVR}/bin-cache/.gentoo-sdk-identity")" = "binary:${TEST_PVR}"
               test "$(cat "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-preload-version")" = "${TEST_PVR}"
 
-              tool_config=$(find "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache" -maxdepth 1 -name "flutter-tools-${TEST_PVR}-*.json" -print -quit)
+              tool_config=$(find "${XDG_CACHE_HOME}/flutter/binary/${TEST_PVR}/bin-cache" -maxdepth 1 -name "flutter-tools-${TEST_PVR}-*.json" -print -quit)
               test -s "$tool_config"
               grep -F "${XDG_CACHE_HOME}/flutter/pub-cache/" "$tool_config"
               ! grep -F "/__gentoo_pub_cache__/" "$tool_config"
@@ -118,26 +118,28 @@ jobs:
               test "$(stat -c "%i:%Y" "$tool_config")" = "$config_stamp"
               test "$(stat -c "%i:%Y" "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-preload-version")" = "$preload_stamp"
 
-              # 4. Invalidation & refresh test:
-              # Simulate an existing cache seeded by an older revision or unrevisioned PV.
-              # Corrupt a seeded file and change the stamp to a stale revision / PV.
-              echo "corrupted-snapshot" > "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/flutter_tools.snapshot"
-              echo "stale-seed-stamp" > "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/.gentoo-flutter-seed-version"
+              # 4. A foreign SDK identity must not trigger overwrite or deletion.
+              sdk_cache="${XDG_CACHE_HOME}/flutter/binary/${TEST_PVR}/bin-cache"
+              before=$(sha256sum "$sdk_cache/flutter_tools.snapshot")
+              echo "source:${TEST_PVR}" > "$sdk_cache/.gentoo-sdk-identity"
+              if flutter --version > /tmp/flutter-foreign-cache.log 2>&1; then
+                echo "foreign SDK cache was accepted" >&2
+                exit 1
+              fi
+              grep -F "choose a fresh FLUTTER_CACHE_DIR" /tmp/flutter-foreign-cache.log
+              test "$(sha256sum "$sdk_cache/flutter_tools.snapshot")" = "$before"
+              test "$(cat "$sdk_cache/.gentoo-sdk-identity")" = "source:${TEST_PVR}"
+              echo "binary:${TEST_PVR}" > "$sdk_cache/.gentoo-sdk-identity"
+
+              # The independent Pub preload stamp still refreshes safely.
               echo "stale-seed-stamp" > "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-preload-version"
-
-              # Running flutter must detect the stale stamp and refresh the seed from /opt/flutter
               flutter --version
-
-              # Verify the cache was refreshed with the correct revision stamp and restored files
-              test "$(cat "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/.gentoo-flutter-seed-version")" = "${TEST_PVR}"
               test "$(cat "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-preload-version")" = "${TEST_PVR}"
-              cmp -s /opt/flutter/bin/cache/flutter_tools.snapshot "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/flutter_tools.snapshot"
-              test -w "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache"
 
               # 5. Explicit cache paths must work even when neither HOME nor
               # XDG_CACHE_HOME is available to the launcher.
               env -u HOME -u XDG_CACHE_HOME \
-                FLUTTER_CACHE_DIR="${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache" \
+                FLUTTER_CACHE_DIR="${XDG_CACHE_HOME}/flutter/binary/${TEST_PVR}/bin-cache" \
                 PUB_CACHE="${XDG_CACHE_HOME}/flutter/pub-cache" \
                 flutter --version
 
@@ -153,7 +155,7 @@ jobs:
                 FLUTTER_CACHE_DIR=/home/fluttertest/custom-cache/bin-cache \
                 PUB_CACHE=/home/fluttertest/custom-cache/pub-cache \
                 flutter --version
-              test "$(cat /home/fluttertest/custom-cache/bin-cache/.gentoo-flutter-seed-version)" = "${TEST_PVR}"
+              test "$(cat /home/fluttertest/custom-cache/bin-cache/.gentoo-sdk-identity)" = "binary:${TEST_PVR}"
               test "$(cat /home/fluttertest/custom-cache/pub-cache/.gentoo-flutter-pub-preload-version)" = "${TEST_PVR}"
               test -w /home/fluttertest/custom-cache/bin-cache
               unrelated_after=$(stat -c "%a %n" "$unrelated" "$unrelated/canary"; sha256sum "$unrelated/canary")
@@ -163,7 +165,8 @@ jobs:
               mkdir -p /home/fluttertest/fallback-home
               env -u XDG_CACHE_HOME -u FLUTTER_CACHE_DIR -u PUB_CACHE \
                 HOME=/home/fluttertest/fallback-home flutter --version
-              test -f "/home/fluttertest/fallback-home/.cache/flutter/${TEST_PV}/bin-cache/flutter_tools.snapshot"
+              test -f "/home/fluttertest/fallback-home/.cache/flutter/binary/${TEST_PVR}/bin-cache/flutter_tools.snapshot"
+              test "$(cat "/home/fluttertest/fallback-home/.cache/flutter/binary/${TEST_PVR}/bin-cache/.gentoo-sdk-identity")" = "binary:${TEST_PVR}"
               test -f /home/fluttertest/fallback-home/.cache/flutter/pub-cache/.gentoo-flutter-pub-preload-version
 
               # 6. Offline sample app create and build
@@ -188,7 +191,7 @@ jobs:
               test -n "$icon_candidates"
               cmp "$icon_candidates" widget_app/web/icons/Icon-maskable-192.png
 
-              tool_config=$(find "$XDG_CACHE_HOME/flutter/${TEST_PV}/bin-cache" -maxdepth 1 \
+              tool_config=$(find "$XDG_CACHE_HOME/flutter/binary/${TEST_PVR}/bin-cache" -maxdepth 1 \
                 -name "flutter-tools-${TEST_PVR}-*.json" -print -quit)
               test -s "$tool_config"
               grep -F "cache%20with%20spaces/flutter/pub-cache/" "$tool_config" >/dev/null
