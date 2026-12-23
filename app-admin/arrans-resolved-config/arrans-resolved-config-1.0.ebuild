@@ -9,12 +9,13 @@ HOMEPAGE="https://github.com/arran4/arrans_overlay"
 LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="~amd64 ~arm64"
+IUSE="systemd"
 
 S="${WORKDIR}"
 
 RDEPEND="
 	app-misc/ca-certificates
-	sys-apps/systemd[dns-over-tls]
+	systemd? ( sys-apps/systemd[dns-over-tls] )
 "
 
 src_install() {
