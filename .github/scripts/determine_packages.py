@@ -24,6 +24,14 @@ FLUTTER_PACKAGES = {
     "dev-lang/dart",
     "virtual/dart",
 }
+# Dedicated Dart/Flutter integrations already watch every file in these
+# packages. Keep direct ebuild tests, but avoid adding duplicate native jobs
+# for related-file-only changes in their (often large) retained version sets.
+DEDICATED_RELATED_PACKAGES = FLUTTER_PACKAGES | {
+    "dev-lang/dart-bin",
+    "dev-lang/dart-bootstrap-bin",
+    "dev-lang/flutter-bin",
+}
 EXPENSIVE_SOURCE_PACKAGES = {
     "dev-lang/flutter",
     "dev-libs/flutter-engine",
@@ -79,13 +87,49 @@ def matrix_entry(group, package, source_target):
     return entry
 
 
+def related_package(path):
+    parts = Path(path).parts
+    if (
+        len(parts) == 3 and parts[2] in {"Manifest", "metadata.xml"}
+        or len(parts) > 3 and parts[2] == "files"
+    ):
+        return Path(*parts[:2])
+    return None
+
+
 def build_matrix(changed_files, source_files=()):
     normalized_files = {normalize_path(path) for path in changed_files}
+    # A diff includes deleted files; only actual surviving recipes are tested.
+    recipes = {path for path in normalized_files if atom_from_path(path) is not None}
+    changed_dirs = {Path(path).parent for path in recipes}
+    selected = {path for path in recipes if Path(path).is_file()}
     source_atoms = {
         atom
         for path in source_files
-        if (atom := atom_from_path(path)) is not None
+        if normalize_path(path) in selected and (atom := atom_from_path(path)) is not None
     }
+
+    # A Manifest/metadata-only edit affects the existing package as a whole.
+    # Do not retest retained versions just because a normal ebuild update (or
+    # deletion) also adjusted its Manifest. FILESDIR changes may affect other
+    # retained versions, so test all surviving recipes rather than guess which
+    # ebuilds reference the changed file through variables or eclasses.
+    related = {}
+    for path in normalized_files - recipes:
+        directory = related_package(path)
+        if directory is not None and str(directory) not in DEDICATED_RELATED_PACKAGES:
+            relative = Path(path).relative_to(directory)
+            related.setdefault(directory, set()).add(relative.parts[0])
+
+    for directory, changes in related.items():
+        if "files" not in changes and directory in changed_dirs:
+            continue
+        for path in directory.glob(f"{directory.name}-*.ebuild"):
+            if path.is_file():
+                selected.add(str(path))
+                if "Manifest" in changes or "files" in changes:
+                    source_atoms.add(atom_from_path(str(path)))
+
     grouped = {
         "caelestia-core": set(),
         "caelestia-python": set(),
@@ -93,7 +137,7 @@ def build_matrix(changed_files, source_files=()):
         "generic": set(),
     }
 
-    for path in normalized_files:
+    for path in selected:
         atom = atom_from_path(path)
         if atom is None:
             continue
@@ -135,6 +179,6 @@ def build_matrix(changed_files, source_files=()):
 
 if __name__ == "__main__":
     print(json.dumps(build_matrix(
-        os.environ.get("CHANGED_FILES", "").split(),
-        os.environ.get("SOURCE_FILES", "").split(),
+        os.environ.get("CHANGED_FILES", "").splitlines(),
+        os.environ.get("SOURCE_FILES", "").splitlines(),
     )))
