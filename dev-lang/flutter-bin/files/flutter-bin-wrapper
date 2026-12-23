@@ -102,4 +102,19 @@ else
 	mkdir -p "${PUB_CACHE}"
 fi
 
+# Newer revisions retain only the compressed upstream preload. The patched
+# launcher reads a per-user tool package config resolved for this PUB_CACHE.
+# Older ebuilds do not install this helper and retain their previous behavior.
+config_helper="${flutter_root}/bin/internal/gentoo_pub_config.dart"
+if [ -f "${config_helper}" ]; then
+	PUB_CACHE=$(cd "${PUB_CACHE}" && pwd -P)
+	cache_key=$(printf '%s' "${PUB_CACHE}" | sha256sum)
+	cache_key=${cache_key%% *}
+	FLUTTER_TOOL_PACKAGE_CONFIG="${FLUTTER_CACHE_DIR}/flutter-tools-@PVR@-${cache_key}.json"
+	export FLUTTER_TOOL_PACKAGE_CONFIG
+	if [ ! -s "${FLUTTER_TOOL_PACKAGE_CONFIG}" ]; then
+		"${FLUTTER_CACHE_DIR}/dart-sdk/bin/dart" "${config_helper}" 			"${flutter_root}/packages/flutter_tools/.dart_tool/package_config.json" 			"${FLUTTER_TOOL_PACKAGE_CONFIG}" "${PUB_CACHE}" "${flutter_root}"
+	fi
+fi
+
 exec "${flutter_root}/bin/flutter" "$@"

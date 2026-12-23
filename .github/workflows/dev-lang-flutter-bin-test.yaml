@@ -90,7 +90,9 @@ jobs:
             bash -euxo pipefail -c '
               source /etc/flutter-test.env
 
-              # 1. Initial run seeds the cache
+              # 1. The only installed pub seed is the immutable upstream archive.
+              test ! -e /opt/flutter/.pub-cache
+              test -n "$(find /opt/flutter/.pub-preload-cache -name "*.tar.gz" -type f -readable -print -quit)"
               flutter --version
 
               # 2. Verify cache structure and permissions
@@ -101,21 +103,34 @@ jobs:
 
               # 3. Verify seed stamps record the full package revision (PVR)
               test "$(cat "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/.gentoo-flutter-seed-version")" = "${TEST_PVR}"
-              test "$(cat "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-seed-version")" = "${TEST_PVR}"
+              test "$(cat "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-preload-version")" = "${TEST_PVR}"
+
+              tool_config=$(find "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache" -maxdepth 1 -name "flutter-tools-${TEST_PVR}-*.json" -print -quit)
+              test -s "$tool_config"
+              grep -F "${XDG_CACHE_HOME}/flutter/pub-cache/" "$tool_config"
+              ! grep -F "/__gentoo_pub_cache__/" "$tool_config"
+              ! grep -F "/__gentoo_flutter_sdk__/" "$tool_config"
+              grep -F "\"flutterRoot\":\"file:///opt/flutter\"" "$tool_config" >/dev/null
+              grep -F "\"pubCache\":\"file://${XDG_CACHE_HOME}/flutter/pub-cache\"" "$tool_config" >/dev/null
+              config_stamp=$(stat -c "%i:%Y" "$tool_config")
+              preload_stamp=$(stat -c "%i:%Y" "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-preload-version")
+              flutter --version
+              test "$(stat -c "%i:%Y" "$tool_config")" = "$config_stamp"
+              test "$(stat -c "%i:%Y" "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-preload-version")" = "$preload_stamp"
 
               # 4. Invalidation & refresh test:
               # Simulate an existing cache seeded by an older revision or unrevisioned PV.
               # Corrupt a seeded file and change the stamp to a stale revision / PV.
               echo "corrupted-snapshot" > "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/flutter_tools.snapshot"
               echo "stale-seed-stamp" > "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/.gentoo-flutter-seed-version"
-              echo "stale-seed-stamp" > "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-seed-version"
+              echo "stale-seed-stamp" > "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-preload-version"
 
               # Running flutter must detect the stale stamp and refresh the seed from /opt/flutter
               flutter --version
 
               # Verify the cache was refreshed with the correct revision stamp and restored files
               test "$(cat "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/.gentoo-flutter-seed-version")" = "${TEST_PVR}"
-              test "$(cat "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-seed-version")" = "${TEST_PVR}"
+              test "$(cat "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-preload-version")" = "${TEST_PVR}"
               cmp -s /opt/flutter/bin/cache/flutter_tools.snapshot "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache/flutter_tools.snapshot"
               test -w "${XDG_CACHE_HOME}/flutter/${TEST_PV}/bin-cache"
 
@@ -128,13 +143,28 @@ jobs:
 
               # Also test a custom explicit path without HOME / XDG_CACHE_HOME
               mkdir -p /home/fluttertest/custom-cache/bin-cache /home/fluttertest/custom-cache/pub-cache
+              unrelated=/home/fluttertest/custom-cache/pub-cache/private-existing
+              mkdir -p "$unrelated"
+              printf "%s\n" "unrelated cache contents" > "$unrelated/canary"
+              chmod 400 "$unrelated/canary"
+              chmod 500 "$unrelated"
+              unrelated_before=$(stat -c "%a %n" "$unrelated" "$unrelated/canary"; sha256sum "$unrelated/canary")
               env -u HOME -u XDG_CACHE_HOME \
                 FLUTTER_CACHE_DIR=/home/fluttertest/custom-cache/bin-cache \
                 PUB_CACHE=/home/fluttertest/custom-cache/pub-cache \
                 flutter --version
               test "$(cat /home/fluttertest/custom-cache/bin-cache/.gentoo-flutter-seed-version)" = "${TEST_PVR}"
-              test "$(cat /home/fluttertest/custom-cache/pub-cache/.gentoo-flutter-pub-seed-version)" = "${TEST_PVR}"
+              test "$(cat /home/fluttertest/custom-cache/pub-cache/.gentoo-flutter-pub-preload-version)" = "${TEST_PVR}"
               test -w /home/fluttertest/custom-cache/bin-cache
+              unrelated_after=$(stat -c "%a %n" "$unrelated" "$unrelated/canary"; sha256sum "$unrelated/canary")
+              test "$unrelated_before" = "$unrelated_after"
+
+              # No XDG variable: populate a clean private fallback home.
+              mkdir -p /home/fluttertest/fallback-home
+              env -u XDG_CACHE_HOME -u FLUTTER_CACHE_DIR -u PUB_CACHE \
+                HOME=/home/fluttertest/fallback-home flutter --version
+              test -f "/home/fluttertest/fallback-home/.cache/flutter/${TEST_PV}/bin-cache/flutter_tools.snapshot"
+              test -f /home/fluttertest/fallback-home/.cache/flutter/pub-cache/.gentoo-flutter-pub-preload-version
 
               # 6. Offline sample app create and build
               # The container is intentionally disconnected. Tell Flutter/Pub

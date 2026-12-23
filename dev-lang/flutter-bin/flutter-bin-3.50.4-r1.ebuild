@@ -38,33 +38,23 @@ RDEPEND="
 S="${WORKDIR}/flutter"
 
 PATCHES=(
-	"${FILESDIR}/${PN}-xdg-cache.patch"
+	"${FILESDIR}/${PN}-user-pub-config.patch"
 )
-
-src_prepare() {
-	default
-
-	# A distribution-managed SDK must never replace itself or rebuild its
-	# package-managed tool in /opt at runtime. The prebuilt cache is copied to a
-	# per-user writable cache by the launcher instead.
-	sed -i 's/^\(\s\+\)\(upgrade_flutter \)/\1# \2/' \
-		"${S}/bin/internal/shared.sh" || die
-}
 
 src_compile() {
 	# flutter_tools.snapshot is supplied precompiled in the release archive. Our
 	# Dart-side cache patch therefore needs a new snapshot or it would never be
 	# executed. Flutter strips .dart_tool from release bundles and ships the pub
 	# packages as .pub-preload-cache/*.tar.gz. Expand those archives into a
-	# package-managed pub cache and retain the generated flutter_tools package
+	# temporary build-time pub cache and retain the generated flutter_tools package
 	# configuration so Flutter never needs to repair its own SDK at runtime.
 	local dart="${S}/bin/cache/dart-sdk/bin/dart"
 	local tools="${S}/packages/flutter_tools"
 	local snapshot="${S}/bin/cache/flutter_tools.snapshot"
 	local preload_cache="${S}/.pub-preload-cache"
-	local pub_cache="${S}/.pub-cache"
+	local pub_cache="${T}/flutter-pub-build-cache"
 	local package_config="${tools}/.dart_tool/package_config.json"
-	local build_home="${T}/home"
+	local build_home="${T}"
 	local preload_archive
 
 	[[ -d "${preload_cache}" ]] ||
@@ -75,7 +65,6 @@ src_compile() {
 	) || die
 	[[ -n "${preload_archive}" ]] ||
 		die "Flutter installation bundle has no preloaded pub archives"
-	mkdir -p "${pub_cache}" "${build_home}" || die
 
 	HOME="${build_home}" PUB_CACHE="${pub_cache}" \
 		"${dart}" pub --suppress-analytics cache preload \
@@ -92,30 +81,23 @@ src_compile() {
 		die "flutter_tools package_config.json was not generated"
 
 	"${dart}" --verbosity=error \
-		--snapshot="${snapshot}.new" \
+		--snapshot="${snapshot}" \
 		--snapshot-kind=app-jit \
 		--packages="${package_config}" \
 		--no-enable-mirrors \
 		"${tools}/bin/flutter_tools.dart" ||
 		die "failed to rebuild flutter_tools.snapshot"
-	mv "${snapshot}.new" "${snapshot}" || die
-
-	# Pub records absolute paths for packages in an absolute PUB_CACHE. The SDK
-	# tree is moved from the Portage work directory to /opt/flutter at install
-	# time, so relocate the retained immutable tool package configuration only
-	# after the snapshot has been compiled against its build-time paths.
-	grep -Fq "${S}" "${package_config}" ||
-		die "flutter_tools package config has no relocatable paths"
-	sed -i "s#${S}#/opt/flutter#g" "${package_config}" ||
-		die "failed to relocate flutter_tools package config"
-	if grep -Fq "${S}" "${package_config}"; then
-		die "flutter_tools package config still has Portage build root"
+	# Record a stable marker rather than a Portage or system pub-cache path.
+	# The launcher resolves it against the user's PUB_CACHE before Flutter runs.
+	"${dart}" "${S}/bin/internal/gentoo_pub_config.dart" --template \
+		"${package_config}" "${pub_cache}" "${S}" ||
+		die "failed to mark tool pub-cache paths"
+	grep -Fq 'file:///__gentoo_pub_cache__/' "${package_config}" ||
+		die "could not mark tool pub-cache paths"
+	if grep -Fq "${T}" "${package_config}" || grep -Fq "${S}" "${package_config}"; then
+		die "flutter_tools package config still has a build directory path"
 	fi
-
-	# The compressed preload cache has now served its purpose. Keeping only the
-	# expanded package-managed seed avoids storing every dependency twice. The
-	# launcher copies this seed into each user's PUB_CACHE on first use.
-	rm -rf "${preload_cache}" || die
+	# Keep the upstream compressed preload. Do not install the expanded build cache.
 }
 
 src_install() {
@@ -126,8 +108,16 @@ src_install() {
 		"${FILESDIR}/${PN}-wrapper" > "${wrapper}" || die
 	dobin "${wrapper}"
 
-	mkdir "${ED}/opt" || die
-	mv "${S}" "${ED}/opt/flutter" || die
+	insinto /opt/flutter
+	local entry
+	shopt -s dotglob
+	doins -r "${S}"/*
+	shopt -u dotglob
+	# doins installs data non-executable. Restore executability only for
+	# executable regular files in the upstream SDK, not the entire image.
+	while IFS= read -r -d "" entry; do
+		fperms 0755 "/opt/flutter/${entry#"${S}/"}"
+	done < <(find "${S}" -type f -perm /111 -print0)
 
 	# Preserve the old overlay entry point while making /usr/bin/flutter the
 	# canonical launcher.
