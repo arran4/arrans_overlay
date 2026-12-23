@@ -9,6 +9,9 @@
 		<remote-id type="github">arran4/arrans_overlay</remote-id>
 	</upstream>
 	<use>
+		<flag name="cloudflare">Include Cloudflare's standard public DNS service (default)</flag>
+		<flag name="google">Include Google Public DNS</flag>
+		<flag name="quad9">Include Quad9's threat-blocking public DNS service</flag>
 		<flag name="systemd">Require <pkg>sys-apps/systemd</pkg> with DNS-over-TLS support; otherwise only stage the vendor configuration</flag>
 	</use>
 </pkgmetadata>
