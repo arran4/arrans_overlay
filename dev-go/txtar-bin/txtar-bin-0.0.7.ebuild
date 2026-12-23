@@ -9,7 +9,7 @@ SRC_URI="
 "
 S="${WORKDIR}"
 
-LICENSE="BSD-3-Clause"
+LICENSE="BSD"
 SLOT="0"
 KEYWORDS="~amd64 ~arm64"
 RESTRICT="strip"
