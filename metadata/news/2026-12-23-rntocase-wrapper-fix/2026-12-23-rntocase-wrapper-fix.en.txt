@@ -1,0 +1,19 @@
+Title: Rntocase binary installation fixed
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-23
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-misc/rntocase-bin
+
+Starting with app-misc/rntocase-bin-0.3.7, the main rntocase
+executable and its compatibility commands install in /usr/bin.
+The amd64 and arm64 packages use the same upstream dispatcher
+and restore the existing rename command names.
+
+If scripts refer directly to /opt/bin/rntocase or the old
+compatibility command paths, update them to /usr/bin. Ordinary
+command invocations through PATH need no changes.
+
+Manual pages are installed by default; USE=doc installs the
+additional licence document. The package atom remains unchanged.
+The broken 0.3.6 ebuild has been retired.
