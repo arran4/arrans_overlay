@@ -22,6 +22,15 @@ import urllib.request
 
 
 sys.path.insert(0, str(Path(__file__).parent))
+from source_update_utils import (
+    DependencyIdentity,
+    cipd_identity,
+    git_identity,
+    condition_is_true,
+    active_dependencies,
+    dependency_identity,
+    validate_reviewed_exclusion as _validate_reviewed_exclusion,
+)
 from source_mirrors import (
     CHROMIUM_ICU_MIRROR,
     collision_free_distfile_name,
@@ -32,8 +41,6 @@ from source_mirrors import (
 DART_VERSION = "3.13.3"
 DART_EBUILD_REVISION = 2
 BOOTSTRAP_SDK_TAG = "version:3.13.0-103.1.beta"
-_VALID_GIT_REV_RE = re.compile(r"[0-9a-f]{40}")
-_VALID_CIPD_VER_RE = re.compile(r"[^\s]+")
 
 
 def is_legacy_dart_313(version: str) -> bool:
@@ -90,17 +97,6 @@ END = "# END GENERATED DART DEPS"
 
 
 @dataclass(frozen=True)
-class DependencyIdentity:
-    """The complete reviewed identity of one deliberately excluded DEPS entry."""
-
-    dep_type: str
-    repository: str | None = None
-    revision: str | None = None
-    packages: tuple[tuple[str, str], ...] = ()
-    condition: str | None = None
-
-
-@dataclass(frozen=True)
 class GitSource:
     """One pinned Git archive and its destination in the Dart source tree."""
 
@@ -120,31 +116,6 @@ class GitSource:
         if self.subdirectory is not None:
             source = f"{source}/{self.subdirectory}"
         return source
-
-
-def cipd_identity(
-    package: str,
-    version: str,
-    condition: str | None = None,
-) -> DependencyIdentity:
-    return DependencyIdentity(
-        dep_type="cipd",
-        packages=((package, version),),
-        condition=condition,
-    )
-
-
-def git_identity(
-    repository: str,
-    revision: str,
-    condition: str | None = None,
-) -> DependencyIdentity:
-    return DependencyIdentity(
-        dep_type="git",
-        repository=repository,
-        revision=revision,
-        condition=condition,
-    )
 
 
 # These active entries are deliberately not materialized as normal sources.
@@ -413,98 +384,6 @@ def load_deps(path: Path) -> dict[str, object]:
     return namespace
 
 
-def condition_is_true(condition: str | None, variables: dict[str, object]) -> bool:
-    if not condition:
-        return True
-    values = {
-        **variables,
-        "host_os": "linux",
-        "host_cpu": "x64",
-        "checkout_linux": True,
-        "checkout_mac": False,
-        "checkout_win": False,
-        "checkout_android": False,
-        "linux": "linux",
-        "mac": "mac",
-        "win": "win",
-        "android": "android",
-    }
-    return bool(eval(condition, {"__builtins__": {}}, values))
-
-
-def active_dependencies(namespace: dict[str, object]) -> list[tuple[str, object]]:
-    variables = namespace["vars"]
-    assert isinstance(variables, dict)
-    dependencies = dict(namespace["deps"])  # type: ignore[arg-type]
-    deps_os = namespace.get("deps_os", {})
-    if isinstance(deps_os, dict):
-        dependencies.update(deps_os.get("linux", {}))
-
-    active = []
-    for destination, dependency in dependencies.items():
-        condition = (
-            dependency.get("condition")
-            if isinstance(dependency, dict)
-            else None
-        )
-        if condition_is_true(condition, variables):
-            active.append((str(destination), dependency))
-    return sorted(active)
-
-
-def dependency_identity(
-    destination: str,
-    dependency: object,
-) -> DependencyIdentity:
-    """Return the complete identity used to approve an exclusion."""
-    condition = dependency.get("condition") if isinstance(dependency, dict) else None
-    dep_type = (
-        dependency.get("dep_type", "git")
-        if isinstance(dependency, dict)
-        else "git"
-    )
-
-    if dep_type == "git":
-        url = dependency.get("url") if isinstance(dependency, dict) else dependency
-        if not isinstance(url, str) or "@" not in url:
-            raise ValueError(
-                f"unsupported Git DEPS entry at {destination}: {dependency!r}"
-            )
-        repository, revision = url.rsplit("@", 1)
-        return git_identity(repository, revision, condition)
-
-    if dep_type == "cipd":
-        if not isinstance(dependency, dict):
-            raise ValueError(
-                f"unsupported CIPD DEPS entry at {destination}: {dependency!r}"
-            )
-        raw_packages = dependency.get("packages")
-        if not isinstance(raw_packages, list) or not raw_packages:
-            raise ValueError(
-                f"unsupported CIPD DEPS entry at {destination}: {dependency!r}"
-            )
-        packages: list[tuple[str, str]] = []
-        for package in raw_packages:
-            if not isinstance(package, dict):
-                raise ValueError(
-                    f"unsupported CIPD package at {destination}: {package!r}"
-                )
-            name = package.get("package")
-            version = package.get("version")
-            if not isinstance(name, str) or not isinstance(version, str):
-                raise ValueError(
-                    f"unsupported CIPD package at {destination}: {package!r}"
-                )
-            packages.append((name, version))
-        return DependencyIdentity(
-            dep_type="cipd",
-            packages=tuple(packages),
-            condition=condition,
-        )
-
-    raise ValueError(f"unsupported DEPS type {dep_type!r} at {destination}")
-
-
 # Dart 3.14 source graph review. These are version changes to already
 # excluded tooling/tests, with identical package identity and condition.
 DART_314_REVIEWED_EXCLUSION_VERSIONS = {
@@ -574,48 +453,11 @@ def validate_reviewed_exclusion(
     *,
     exact_revision: bool = True,
 ) -> str:
-    """Fail unless an exclusion matches the reviewed identity and policy."""
-    review = (REVIEWED_EXCLUSIONS if reviews is None else reviews).get(destination)
-    if review is None:
-        raise ValueError(f"unreviewed DEPS exclusion at {destination}")
-    expected, reason = review
-    actual = dependency_identity(destination, dependency)
-    if exact_revision:
-        if actual != expected:
-            raise ValueError(
-                f"DEPS exclusion changed at {destination}; "
-                f"expected={expected!r}, actual={actual!r}"
-            )
-        return reason
-
-    if (
-        actual.dep_type != expected.dep_type
-        or actual.condition != expected.condition
-    ):
-        raise ValueError(
-            f"DEPS exclusion changed at {destination}; "
-            f"expected={expected!r}, actual={actual!r}"
-        )
-    if actual.dep_type == "git":
-        if actual.repository != expected.repository or not (
-            actual.revision and _VALID_GIT_REV_RE.fullmatch(actual.revision)
-        ):
-            raise ValueError(
-                f"DEPS exclusion changed at {destination}; "
-                f"expected={expected!r}, actual={actual!r}"
-            )
-        return reason
-
-    expected_pkgs = [name for name, _ver in expected.packages]
-    actual_pkgs = [name for name, _ver in actual.packages]
-    if actual_pkgs != expected_pkgs or not all(
-        _VALID_CIPD_VER_RE.fullmatch(ver) for _name, ver in actual.packages
-    ):
-        raise ValueError(
-            f"DEPS exclusion changed at {destination}; "
-            f"expected={expected!r}, actual={actual!r}"
-        )
-    return reason
+    return _validate_reviewed_exclusion(
+        destination, dependency,
+        REVIEWED_EXCLUSIONS if reviews is None else reviews,
+        exact_revision=exact_revision,
+    )
 
 
 def git_source(
