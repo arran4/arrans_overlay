@@ -13,6 +13,10 @@ HOMEPAGE="https://flutter.dev/ https://github.com/flutter/flutter"
 
 FLUTTER_GIT_COMMIT="d3b14c876900e553bc736ca19295fc09e3853e8e"
 FLUTTER_ENGINE_REV="a804b261645ef8c13eb3d5c44a5c2fb0340c5539"
+FLUTTER_RELEASE_DATE="2026-08-27T17:48:28.372726Z"
+FLUTTER_DART_SDK_VERSION="3.13.2"
+FLUTTER_ENGINE_COMMIT_DATE="2026-08-26T18:46:13Z"
+FLUTTER_FRAMEWORK_COMMIT_DATE="2026-08-26T23:07:51Z"
 
 # BEGIN GENERATED FLUTTER PUB DEPS
 FLUTTER_FONTS_REV="3012db47f3130e62f7cc0beabff968a33cbec8d8"
@@ -138,7 +142,8 @@ IUSE=""
 RDEPEND="
 	!dev-lang/flutter-bin
 	~dev-libs/flutter-engine-3.47.2
-	virtual/dart
+	>=virtual/dart-3.13.2:=
+	<virtual/dart-3.14.0
 	app-arch/tar
 	app-arch/unzip
 	dev-vcs/git
@@ -149,7 +154,8 @@ RDEPEND="
 BDEPEND="
 	app-arch/tar
 	app-arch/unzip
-	virtual/dart
+	>=virtual/dart-3.13.2
+	<virtual/dart-3.14.0
 	dev-vcs/git
 	sys-apps/which
 "
@@ -216,18 +222,20 @@ src_prepare() {
 	printf '%s:\n' "${FLUTTER_GIT_COMMIT}" \
 		> "${cache_dir}/flutter_tools.stamp" || die
 
+	local build_date="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+	local build_time_ms="$(date +%s000)"
+
 	cat <<-EOF > "${cache_dir}/flutter.version.json" || die
 	{
 		"frameworkVersion": "${PV}",
 		"channel": "stable",
 		"repositoryUrl": "https://github.com/flutter/flutter.git",
 		"frameworkRevision": "${FLUTTER_GIT_COMMIT}",
-		"frameworkCommitDate": "2026-02-12 14:14:02 -0800",
+		"frameworkCommitDate": "${FLUTTER_FRAMEWORK_COMMIT_DATE}",
 		"engineRevision": "${FLUTTER_ENGINE_REV}",
-		"engineCommitDate": "2026-08-26 11:46:13.000Z",
-		"engineContentHash": "${FLUTTER_ENGINE_REV}",
-		"engineBuildDate": "2026-08-26 11:46:13.000",
-		"dartSdkVersion": "3.13.3",
+		"engineCommitDate": "${FLUTTER_ENGINE_COMMIT_DATE}",
+		"engineBuildDate": "${build_date}",
+		"dartSdkVersion": "${FLUTTER_DART_SDK_VERSION}",
 		"devToolsVersion": "2.60.0",
 		"flutterVersion": "${PV}"
 	}
@@ -235,11 +243,10 @@ src_prepare() {
 
 	cat <<-EOF > "${cache_dir}/engine_stamp.json" || die
 	{
-		"build_date": "2026-08-26T11:46:13",
-		"build_time_ms": 1787744773000,
+		"build_date": "${build_date}",
+		"build_time_ms": ${build_time_ms},
 		"git_revision": "${FLUTTER_ENGINE_REV}",
-		"git_revision_date": "2026-08-26 11:46:13-07:00",
-		"content_hash": "${FLUTTER_ENGINE_REV}"
+		"git_revision_date": "${FLUTTER_ENGINE_COMMIT_DATE}"
 	}
 	EOF
 
