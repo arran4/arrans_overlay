@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: b6df98d10b5e693e210c8f7df3eaac3e2390499b
+#   commit: 93a35551ed48b2df411254a88c2596335d331d0b
 #   workflow: .github/workflows/dev-vcs-git-tag-inc-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -9,11 +9,11 @@ DESCRIPTION+="Yet another semantic version incrementor and tagger for git"
 HOMEPAGE=""
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/arran4/git-tag-inc/releases/download/v1.3.10/git-tag-inc_1.3.10_linux_amd64.tar.gz "
+SRC_URI+="https://github.com/arran4/git-tag-inc/releases/download/v1.3.11/git-tag-inc_1.3.11_linux_amd64.tar.gz "
 SRC_URI+=" -> ${P}-git-tag-inc_${PV}_linux_amd64.tar.gz  )   arm? (   "
-SRC_URI+="https://github.com/arran4/git-tag-inc/releases/download/v1.3.10/git-tag-inc_1.3.10_linux_armv7.tar.gz "
+SRC_URI+="https://github.com/arran4/git-tag-inc/releases/download/v1.3.11/git-tag-inc_1.3.11_linux_armv7.tar.gz "
 SRC_URI+=" -> ${P}-git-tag-inc_${PV}_linux_armv7.tar.gz  )   arm64? (   "
-SRC_URI+="https://github.com/arran4/git-tag-inc/releases/download/v1.3.10/git-tag-inc_1.3.10_linux_arm64.tar.gz "
+SRC_URI+="https://github.com/arran4/git-tag-inc/releases/download/v1.3.11/git-tag-inc_1.3.11_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-git-tag-inc_${PV}_linux_arm64.tar.gz  )  "
 LICENSE=""
 LICENSE+="unknown"
