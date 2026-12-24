@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 4bd8af35e376edd34ff823b818cd4de79db726f3
+#   commit: 53988fce0421ecc7340473104d0b21a2d92468c8
 #   workflow: .github/workflows/app-text-mostcomm-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -10,11 +10,11 @@ DESCRIPTION+="lines-sets in a text file"
 HOMEPAGE=""
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/arran4/mostcomm/releases/download/v1.2.10/mostcomm_1.2.10_linux_amd64.tar.gz "
+SRC_URI+="https://github.com/arran4/mostcomm/releases/download/v1.2.12/mostcomm_1.2.12_linux_amd64.tar.gz "
 SRC_URI+=" -> ${P}-mostcomm_${PV}_linux_amd64.tar.gz  )   arm? (   "
-SRC_URI+="https://github.com/arran4/mostcomm/releases/download/v1.2.10/mostcomm_1.2.10_linux_armv7.tar.gz "
+SRC_URI+="https://github.com/arran4/mostcomm/releases/download/v1.2.12/mostcomm_1.2.12_linux_armv7.tar.gz "
 SRC_URI+=" -> ${P}-mostcomm_${PV}_linux_armv7.tar.gz  )   arm64? (   "
-SRC_URI+="https://github.com/arran4/mostcomm/releases/download/v1.2.10/mostcomm_1.2.10_linux_arm64.tar.gz "
+SRC_URI+="https://github.com/arran4/mostcomm/releases/download/v1.2.12/mostcomm_1.2.12_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-mostcomm_${PV}_linux_arm64.tar.gz  )  "
 LICENSE="MIT"
 SLOT="0"

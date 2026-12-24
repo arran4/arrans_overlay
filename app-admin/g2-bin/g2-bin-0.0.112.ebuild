@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 75e395977c46be17cb868cfd80c754444bd1c09d
+#   commit: aaad4336505330c7075186d7ada90faa799be8fa
 #   workflow: .github/workflows/app-admin-g2-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -10,11 +10,11 @@ HOMEPAGE=""
 HOMEPAGE+="https://wiki.gentoo.org/wiki/User:Arran4"
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/arran4/g2/releases/download/v0.0.111/g2_0.0.111_linux_amd64.tar.gz "
+SRC_URI+="https://github.com/arran4/g2/releases/download/v0.0.112/g2_0.0.112_linux_amd64.tar.gz "
 SRC_URI+=" -> ${P}-g2_${PV}_linux_amd64.tar.gz  )   arm? (   "
-SRC_URI+="https://github.com/arran4/g2/releases/download/v0.0.111/g2_0.0.111_linux_armv6.tar.gz "
+SRC_URI+="https://github.com/arran4/g2/releases/download/v0.0.112/g2_0.0.112_linux_armv6.tar.gz "
 SRC_URI+=" -> ${P}-g2_${PV}_linux_armv6.tar.gz  )   arm64? (   "
-SRC_URI+="https://github.com/arran4/g2/releases/download/v0.0.111/g2_0.0.111_linux_arm64.tar.gz "
+SRC_URI+="https://github.com/arran4/g2/releases/download/v0.0.112/g2_0.0.112_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-g2_${PV}_linux_arm64.tar.gz  )  "
 LICENSE=""
 LICENSE+="unknown"

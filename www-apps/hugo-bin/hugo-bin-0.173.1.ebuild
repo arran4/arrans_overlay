@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 27b7aba3f80bdd16868ef99dc143580443ace4dc
+#   commit: 5c42afb7c0bbde52e97ff12b2be2bd954473642a
 #   workflow: .github/workflows/www-apps-hugo-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -10,17 +10,17 @@ HOMEPAGE=""
 HOMEPAGE+="https://gohugo.io"
 SRC_URI=""
 SRC_URI+=" amd64? ( !extended? (   "
-SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.0/hugo_0.173.0_linux-amd64.tar.gz "
+SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.1/hugo_0.173.1_linux-amd64.tar.gz "
 SRC_URI+=" -> ${P}-hugo_${PV}_linux-amd64.tar.gz  )  )   amd64? ( extended? (  "
 SRC_URI+=" "
-SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.0/hugo_extended_0.173.0_Linux-64bit.tar.gz "
+SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.1/hugo_extended_0.173.1_Linux-64bit.tar.gz "
 SRC_URI+=" -> ${P}-hugo_extended_${PV}_Linux-64bit.tar.gz  )  )   arm? (   "
-SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.0/hugo_0.173.0_linux-arm.tar.gz "
+SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.1/hugo_0.173.1_linux-arm.tar.gz "
 SRC_URI+=" -> ${P}-hugo_${PV}_linux-arm.tar.gz  )   arm64? ( !extended? (   "
-SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.0/hugo_0.173.0_linux-arm64.tar.gz "
+SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.1/hugo_0.173.1_linux-arm64.tar.gz "
 SRC_URI+=" -> ${P}-hugo_${PV}_linux-arm64.tar.gz  )  )   arm64? ( extended? (  "
 SRC_URI+=" "
-SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.0/hugo_extended_0.173.0_linux-arm64.tar.gz "
+SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.1/hugo_extended_0.173.1_linux-arm64.tar.gz "
 SRC_URI+=" -> ${P}-hugo_extended_${PV}_linux-arm64.tar.gz  )  )  "
 LICENSE=""
 LICENSE+="Apache-2.0"
