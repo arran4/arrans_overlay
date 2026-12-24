@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: a4ffbab1344f706f3423c3480f84c6a459c93f7f
+#   commit: 78409ef94c57d18658bb8e18063f88c153c6114d
 #   workflow: .github/workflows/dev-vcs-git-credential-oauth-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -11,12 +11,12 @@ HOMEPAGE=""
 HOMEPAGE+="https://github.com/hickford/git-credential-oauth"
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/hickford/git-credential-oauth/releases/download/v0.18.0/git-credential-oauth_0.18.0_linux_amd64.tar.gz "
+SRC_URI+="https://github.com/hickford/git-credential-oauth/releases/download/v0.18.1/git-credential-oauth_0.18.1_linux_amd64.tar.gz "
 SRC_URI+=" -> ${P}-git-credential-oauth_${PV}_linux_amd64.tar.gz  )   arm64? ( "
 SRC_URI+="  "
-SRC_URI+="https://github.com/hickford/git-credential-oauth/releases/download/v0.18.0/git-credential-oauth_0.18.0_linux_arm64.tar.gz "
+SRC_URI+="https://github.com/hickford/git-credential-oauth/releases/download/v0.18.1/git-credential-oauth_0.18.1_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-git-credential-oauth_${PV}_linux_arm64.tar.gz  )   x86? (   "
-SRC_URI+="https://github.com/hickford/git-credential-oauth/releases/download/v0.18.0/git-credential-oauth_0.18.0_linux_386.tar.gz "
+SRC_URI+="https://github.com/hickford/git-credential-oauth/releases/download/v0.18.1/git-credential-oauth_0.18.1_linux_386.tar.gz "
 SRC_URI+=" -> ${P}-git-credential-oauth_${PV}_linux_386.tar.gz  )  "
 LICENSE=""
 LICENSE+="MIT License"
