@@ -37,6 +37,7 @@ on:
       - 'scripts/generate_flutter_ebuild.py'
       - 'scripts/generate_flutter_engine_ebuild.py'
       - 'scripts/source_mirrors.py'
+      - 'scripts/source_update_utils.py'
 
 jobs:
   check-and-update:

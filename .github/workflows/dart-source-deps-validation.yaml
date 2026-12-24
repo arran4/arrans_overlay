@@ -18,6 +18,7 @@ on:
       - 'virtual/dart/**'
       - 'scripts/generate_dart_ebuild.py'
       - 'scripts/source_mirrors.py'
+      - 'scripts/source_update_utils.py'
       - 'scripts/test_generate_dart_ebuild.py'
       - 'scripts/test_source_mirrors.py'
       - 'scripts/update_dart_source.py'
