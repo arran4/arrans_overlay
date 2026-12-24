@@ -9,5 +9,5 @@ SLOT="0"
 KEYWORDS="~amd64"
 
 RDEPEND="|| (
-	~dev-lang/flutter-bin-3.50.3
+	~dev-lang/flutter-3.47.8
 )"
