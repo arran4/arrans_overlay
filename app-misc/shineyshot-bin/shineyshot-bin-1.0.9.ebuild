@@ -18,8 +18,7 @@ SRC_URI+="https://github.com/arran4/shineyshot/releases/download/v1.0.9/shineysh
 SRC_URI+=" -> ${P}-shineyshot_${PV}_Linux_arm64.tar.gz  )   x86? (   "
 SRC_URI+="https://github.com/arran4/shineyshot/releases/download/v1.0.9/shineyshot_1.0.9_Linux_i386.tar.gz "
 SRC_URI+=" -> ${P}-shineyshot_${PV}_Linux_i386.tar.gz  )  "
-LICENSE=""
-LICENSE+="GNU Affero General Public License v3.0"
+LICENSE="AGPL-3"
 SLOT="0"
 KEYWORDS="~amd64 ~arm ~arm64 ~x86"
 IUSE=""
@@ -48,6 +47,10 @@ src_unpack() {
 		unpack "${DISTDIR}/${P}-shineyshot_${PV}_Linux_i386.tar.gz" \
 			|| die "Failed to unpack archive file"
 	fi
+}
+
+src_compile() {
+	:
 }
 
 src_install() {
