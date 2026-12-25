@@ -105,7 +105,7 @@ src_install() {
 	sed \
 		-e "s/@PV@/${PV}/g" \
 		-e "s/@PVR@/${PVR}/g" \
-		"${FILESDIR}/${PN}-wrapper" > "${wrapper}" || die
+		"${FILESDIR}/${PN}-wrapper-cache-v2" > "${wrapper}" || die
 	dobin "${wrapper}"
 
 	insinto /opt/flutter
