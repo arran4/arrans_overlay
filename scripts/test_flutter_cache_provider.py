@@ -21,6 +21,13 @@ VERSION = "3.47.8"
 
 
 class FlutterCacheTest(unittest.TestCase):
+    def test_source_ebuilds_install_provider_specific_wrapper(self):
+        ebuilds = sorted((ROOT / "dev-lang/flutter").glob("*.ebuild"))
+        self.assertTrue(ebuilds)
+        for ebuild in ebuilds:
+            with self.subTest(ebuild=ebuild.name):
+                self.assertIn('${FILESDIR}/flutter-wrapper-cache-v2"', ebuild.read_text())
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
