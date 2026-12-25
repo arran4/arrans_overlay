@@ -100,13 +100,10 @@ if [[ -z ${expected_dart_version} ]]; then
 fi
 expected_engine_rev=$(sed -n 's/^FLUTTER_ENGINE_REV="\([^"]*\)"/\1/p' "${engine_ebuild_path}" | head -n1)
 expected_dart_rev=$(sed -n 's/^SDK_REV="\([^"]*\)"/\1/p' "${engine_ebuild_path}" | head -n1)
-if [[ -n ${DART_VIRTUAL_ATOM:-} ]]; then
-	virtual_atom=${DART_VIRTUAL_ATOM}
-elif [[ -n ${expected_dart_version} ]]; then
-	virtual_atom="=virtual/dart-${expected_dart_version}*"
-else
-	virtual_atom="virtual/dart"
-fi
+dart_upper_bound=$(sed -nE 's/^[[:space:]]*<virtual\/dart-([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "${engine_ebuild_path}" | head -n1)
+[[ -n ${expected_dart_version} && -n ${dart_upper_bound} ]]
+# Let the Engine dependency bounds select the host SDK unless explicitly overridden.
+virtual_atom=${DART_VIRTUAL_ATOM:-}
 container_suffix="${UID:-0}-$$"
 portage_container="flutter-engine-portage-${container_suffix}"
 gentoo_container="flutter-engine-gentoo-${container_suffix}"
@@ -185,7 +182,6 @@ printf '%s\n' \
 	'*/*::arrans-overlay ~amd64' \
 	'*/*::guru ~amd64' \
 	"${source_atom} ~amd64" \
-	"${virtual_atom} ~amd64" \
 	'virtual/dart ~amd64' \
 	'dev-lang/dart-bootstrap-bin ~amd64' \
 	'dev-lang/dart-bin ~amd64' \
@@ -205,12 +201,14 @@ printf '%s\n' 'int main() { return 0; }' | \
 /tmp/cxx-probe
 
 emerge_target_dependencies() {
-	emerge -v \
-		--usepkg --getbinpkg --binpkg-changed-deps=y \
-		--autounmask=y --autounmask-keep-masks=y \
-		--autounmask-write=y --autounmask-continue=y \
-		--backtrack=50 \
-		"${virtual_atom}"
+	if [[ -n ${virtual_atom} ]]; then
+		emerge -v \
+			--usepkg --getbinpkg --binpkg-changed-deps=y \
+			--autounmask=y --autounmask-keep-masks=y \
+			--autounmask-write=y --autounmask-continue=y \
+			--backtrack=50 \
+			"${virtual_atom}"
+	fi
 	emerge -v \
 		--onlydeps \
 		--usepkg --getbinpkg --binpkg-changed-deps=y \
@@ -239,12 +237,13 @@ echo "Network disabled; emerging Flutter Engine offline"
 
 docker exec -i "${gentoo_container}" bash -euxo pipefail -s -- \
 	"${source_atom}" "${engine_version}" "${expected_dart_version}" \
-	"${expected_engine_rev}" "${expected_dart_rev}" <<'OFFLINE'
+	"${expected_engine_rev}" "${expected_dart_rev}" "${dart_upper_bound}" <<'OFFLINE'
 source_atom=$1
 engine_version=$2
 expected_dart_version=$3
 expected_engine_rev=$4
 expected_dart_rev=$5
+dart_upper_bound=$6
 source_pf=${source_atom#=dev-libs/}
 source_pf=${source_pf%-r0}
 
@@ -395,9 +394,14 @@ for snapshotter in \
 	fi
 done
 
-if [[ -n ${expected_dart_version} ]]; then
-	assert_success_signature "Dart SDK version: ${expected_dart_version}" /opt/bin/dart --version
-fi
+# The Engine snapshotters above must match the pinned SDK; the host compiler
+# executable may come from any patch release permitted by the ebuild.
+host_dart_output=$(/opt/bin/dart --version 2>&1)
+echo "${host_dart_output}"
+[[ ${host_dart_output} =~ ^Dart\ SDK\ version:\ ([0-9]+\.[0-9]+\.[0-9]+)\  ]]
+host_dart_version=${BASH_REMATCH[1]}
+[[ $(printf '%s\n' "${expected_dart_version}" "${host_dart_version}" | sort -V | head -n1) == "${expected_dart_version}" ]]
+[[ ${host_dart_version} != "${dart_upper_bound}" && $(printf '%s\n' "${host_dart_version}" "${dart_upper_bound}" | sort -V | head -n1) == "${host_dart_version}" ]]
 
 if font_output=$("${linux_x64}/font-subset" 2>&1); then
 	echo "font-subset unexpectedly accepted missing arguments" >&2

@@ -304,7 +304,7 @@ src_install() {
 	fperms 0755 /opt/flutter/bin/dart
 
 	sed -e "s/@PV@/${PV}/g" -e "s/@PVR@/${PVR}/g" \
-		"${FILESDIR}/flutter-wrapper" > "${T}/flutter" || die
+		"${FILESDIR}/flutter-wrapper-cache-v2" > "${T}/flutter" || die
 	dobin "${T}/flutter"
 
 	dodir /opt/bin

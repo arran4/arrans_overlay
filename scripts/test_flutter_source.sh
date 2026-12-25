@@ -96,9 +96,8 @@ flutter_source_atom=${FLUTTER_SOURCE_ATOM:-=dev-lang/${default_flutter_pf}}
 engine_source_atom=${FLUTTER_ENGINE_SOURCE_ATOM:-=dev-libs/${default_engine_pf}}
 flutter_virtual_atom=${FLUTTER_VIRTUAL_ATOM:-=virtual/${default_virtual_pf}}
 flutter_bin_atom=${FLUTTER_BIN_ATOM:-=dev-lang/${default_bin_pf}}
-# Use the newest satisfiable provider rather than a virtual for an ebuild
-# that scheduled deduplication is deliberately allowed to remove.
-dart_virtual_atom=${DART_VIRTUAL_ATOM:-virtual/dart}
+# By default let the Engine and Flutter dependencies resolve a compatible host SDK.
+dart_virtual_atom=${DART_VIRTUAL_ATOM:-}
 
 flutter_source_pf=${flutter_source_atom#=dev-lang/}
 flutter_source_prefix=${flutter_source_pf%\*}
@@ -111,9 +110,8 @@ flutter_source_pf=$(basename "${flutter_ebuild_path}" .ebuild)
 flutter_source_pvr=${flutter_source_pf#flutter-}
 flutter_version=${flutter_source_pvr%-r[0-9]*}
 expected_dart_version=$(sed -n 's/^FLUTTER_DART_SDK_VERSION="\([^"]*\)"/\1/p' "${flutter_ebuild_path}" | head -n1)
-if [[ -z ${DART_VIRTUAL_ATOM:-} && -n ${expected_dart_version} ]]; then
-	dart_virtual_atom="=virtual/dart-${expected_dart_version}*"
-fi
+dart_upper_bound=$(sed -nE 's/^[[:space:]]*<virtual\/dart-([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "${flutter_ebuild_path}" | head -n1)
+[[ -n ${expected_dart_version} && -n ${dart_upper_bound} ]]
 
 flutter_virtual_pf=${flutter_virtual_atom#=virtual/}
 flutter_virtual_prefix=${flutter_virtual_pf%\*}
@@ -235,7 +233,7 @@ printf '%s\n' \
 	"${flutter_virtual_atom} ~amd64" \
 	"${flutter_bin_atom} ~amd64" \
 	"${engine_source_atom} ~amd64" \
-	"${dart_virtual_atom} ~amd64" \
+	"virtual/dart ~amd64" \
 	> /etc/portage/package.accept_keywords/flutter-source-test
 
 # GCC with C++ support from binhost
@@ -255,7 +253,7 @@ emerge -v --usepkg --getbinpkg \
 
 # Ensure Dart and Flutter Engine dependencies are emerged (using binpkg cache if present)
 emerge -v --usepkg --getbinpkg --binpkg-changed-deps=y \
-	"${dart_virtual_atom}" \
+	${dart_virtual_atom:+"${dart_virtual_atom}"} \
 	"${engine_source_atom}"
 
 # Ensure all dependencies for source flutter are emerged online
@@ -352,6 +350,7 @@ docker exec \
 	--env EXPECTED_FLUTTER_PVR="${flutter_source_pvr}" \
 	--env EXPECTED_ENGINE_REV="${expected_engine_rev}" \
 	--env EXPECTED_DART_VERSION="${expected_dart_version}" \
+	--env DART_UPPER_BOUND="${dart_upper_bound}" \
 	--workdir /home/fluttertest \
 	"${gentoo_container}" \
 	bash -euxo pipefail <<'SMOKE'
@@ -361,10 +360,15 @@ echo "${version_out}"
 echo "${version_out}" | grep -Fq "Flutter ${EXPECTED_FLUTTER_VERSION}"
 echo "${version_out}" | grep -Fq "Engine • hash ${EXPECTED_ENGINE_REV}"
 echo "${version_out}" | grep -q "Dart "
-if [[ -n ${EXPECTED_DART_VERSION} ]]; then
-	echo "${version_out}" | grep -Fq "Dart ${EXPECTED_DART_VERSION}"
-	/opt/bin/dart --version 2>&1 | grep -Fq "Dart SDK version: ${EXPECTED_DART_VERSION} "
-fi
+echo "${version_out}" | grep -Fq "Dart ${EXPECTED_DART_VERSION}"
+# The packaged Flutter metadata describes the pinned Engine SDK. The host
+# Dart executable can be a compatible patch release selected by Portage.
+host_dart_output=$(/opt/bin/dart --version 2>&1)
+echo "${host_dart_output}"
+[[ ${host_dart_output} =~ ^Dart\ SDK\ version:\ ([0-9]+\.[0-9]+\.[0-9]+)\  ]]
+host_dart_version=${BASH_REMATCH[1]}
+[[ $(printf '%s\n' "${EXPECTED_DART_VERSION}" "${host_dart_version}" | sort -V | head -n1) == "${EXPECTED_DART_VERSION}" ]]
+[[ ${host_dart_version} != "${DART_UPPER_BOUND}" && $(printf '%s\n' "${host_dart_version}" "${DART_UPPER_BOUND}" | sort -V | head -n1) == "${host_dart_version}" ]]
 
 # 2. flutter doctor checks
 flutter doctor --suppress-analytics
