@@ -3,12 +3,11 @@
 
 EAPI=8
 
-DESCRIPTION="Virtual for the Flutter SDK"
+DESCRIPTION="Virtual for the Dart SDK"
 
-SLOT="0"
+SLOT="0/${PV}"
 KEYWORDS="~amd64"
 
 RDEPEND="|| (
-	~dev-lang/flutter-3.47.2
-	~dev-lang/flutter-bin-3.47.2
+	~dev-lang/dart-3.13.7
 )"
