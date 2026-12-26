@@ -145,7 +145,22 @@ assert package_emerge is not None
 assert "set -euxo pipefail" not in workflow
 assert "set -euo pipefail" in workflow
 assert 'emerge "$@" >"$log_file" 2>&1 || rc=$?' in workflow
-assert workflow.count("run_emerge ") == 10
+# Master syncs must preserve per-attempt logging, recover transient failures,
+# and still fail the job when every attempt fails.
+sync_start = workflow.index("          sync_repo() {")
+sync_end = workflow.index("          run_emerge bootstrap-git", sync_start)
+sync_helper = workflow[sync_start:sync_end]
+assert "sync_repo guru" in workflow and "sync_repo hyproverlay" in workflow
+for fail_count, expected in [(0, 0), (1, 0), (3, 1)]:
+    script = f"""count=0
+run_emerge() {{ count=$((count+1)); [[ $count -gt {fail_count} ]]; }}
+sleep() {{ :; }}
+{sync_helper}
+sync_repo hyproverlay
+rc=$?
+[[ $rc == {expected} && $count == {min(fail_count + 1, 3)} ]]
+"""
+    subprocess.run(["bash", "-c", script], capture_output=True, check=True)
 assert "gentoo_emerge_progress.py" in workflow
 assert '--label "$label" --log "$log_file" --done "$done_file"' in workflow
 assert 'wait "$progress_pid"' in workflow
@@ -245,11 +260,11 @@ for atom, expected_keyword in (
         check=True, text=True, capture_output=True,
     ).stdout
     assert output == expected_keyword, (atom, output, expected_keyword)
-assert '("dev-lang/perl", "5.44")' in workflow
-assert '("dev-libs/wayland", "1.26")' in workflow
-# KLookup's KF6 Wayland graph needs scanner 1.26, but unrelated stage3 jobs
-# retain the protective mask. Also keep required USE consistent.
-assert 'if cp == "dev-libs/wayland" and "app-misc/klookup-" in os.environ.get("PKG", ""):' in workflow
+assert 'vardb.match("dev-lang/perl")' in workflow
+assert 'print(">=dev-lang/perl-5.44")' in workflow
+# Portage must be free to resolve matching Wayland/scanner versions for every
+# native job. The previous 1.25 ebuilds are gone from the Gentoo tree.
+assert '>=dev-util/wayland-scanner-1.26' not in workflow
 assert '"app-text/xmlto text"' in workflow
 # QtTools built without OpenGL encodes qtbase[-opengl] and cannot be used
 # with Qt Wayland. Set the compatible flag before resolving binpkg choices.
@@ -267,8 +282,8 @@ klookup_cache = Path('metadata/md5-cache/app-misc/klookup-9999').read_text()
 assert b'\tsys-libs/zlib\n' in klookup_ebuild
 assert ' sys-libs/zlib\n' in klookup_cache
 assert '_md5_=' + hashlib.md5(klookup_ebuild).hexdigest() in klookup_cache
-assert '=dev-libs/wayland-1.25.0 ~amd64' in workflow
-assert '<dev-libs/wayland-1.25.0' in workflow
+assert '=dev-libs/wayland-1.25.0 ~amd64' not in workflow
+assert '<dev-libs/wayland-1.25.0' not in workflow
 assert "> /etc/portage/package.mask/ci-stage3-compat" in workflow
 assert "--autounmask-keep-masks=y" in package_emerge_options
 assert "CI_GRAPH_PREREQUISITES=(dev-util/vulkan-headers)" in workflow
@@ -277,8 +292,8 @@ assert "*/* ~amd64" not in workflow
 assert "=net-misc/kmagmux-9999" not in workflow
 assert "dev-qt/qtbase icu test" in workflow
 assert "dev-qt/qt5compat icu" in workflow
-assert 'echo "=dev-util/wayland-scanner-1.25.0 ~amd64" >> /etc/portage/package.accept_keywords/ci' in workflow
-assert "CI_GRAPH_PREREQUISITES+=('=dev-util/wayland-scanner-1.25.0' '=dev-cpp/glaze-7.0.2::hyproverlay')" in workflow
+assert 'wayland-scanner-1.25.0' not in workflow
+assert "CI_GRAPH_PREREQUISITES+=('dev-util/wayland-scanner' '=dev-cpp/glaze-7.0.2::hyproverlay')" in workflow
 assert 'echo ">=dev-util/wayland-scanner-1.26.0" >> /etc/portage/package.unmask/ci' not in workflow
 # A retained source-only virtual must not require a deduped-away binary SDK.
 assert "CI_GRAPH_PREREQUISITES+=('~dev-lang/flutter-bin-3.47.2')" not in workflow

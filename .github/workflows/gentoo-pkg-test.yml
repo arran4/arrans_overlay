@@ -268,9 +268,22 @@ jobs:
             "media-sound/pulseaudio-daemon -webrtc-aec" \
             > /etc/portage/package.use/zz-ci-required-use
 
+          sync_repo() {
+            local repo="$1" attempt
+            for attempt in 1 2 3; do
+              if run_emerge "sync-${repo}-${attempt}" --sync "$repo"; then
+                return 0
+              fi
+              if (( attempt < 3 )); then
+                printf '::warning::Retrying %s sync after failed attempt %d\n' "$repo" "$attempt"
+                sleep "$((attempt * 10))"
+              fi
+            done
+            return 1
+          }
           run_emerge bootstrap-git -v dev-vcs/git
-          run_emerge sync-guru --sync guru
-          run_emerge sync-hyproverlay --sync hyproverlay
+          sync_repo guru
+          sync_repo hyproverlay
 
           # Install pkgcheck
           run_emerge bootstrap-pkgcheck -v dev-util/pkgcheck
@@ -313,24 +326,15 @@ jobs:
               >> /etc/portage/package.use/ci-kmagmux
           fi
           if [[ "$PKG" == *"caelestia-shell"* ]]; then
-            # The stage3-compatible Wayland 1.25 library needs its matching
-            # scanner version; scanner 1.26 blocks installation with Wayland 1.25.
-            echo "=dev-util/wayland-scanner-1.25.0 ~amd64" >> /etc/portage/package.accept_keywords/ci
             # Hyprland 0.56.2 requires >=glaze-7 and <glaze-8. Only the
             # hyproverlay 7.0.2 ebuild satisfies both constraints in CI.
             echo "=dev-cpp/glaze-7.0.2::hyproverlay ~amd64" >> /etc/portage/package.accept_keywords/ci
           fi
-          # wayland-scanner-1.25 requires the matching unstable Wayland floor.
-          # Keep both below 1.26, whose transition is newer than this stage3.
-          printf "%s\n" "=dev-libs/wayland-1.25.0 ~amd64" \
-            >> /etc/portage/package.accept_keywords/ci
-
-          # stage3 and Portage are independently published. Keep core
-          # subslot-coupled packages on the versions represented by stage3,
-          # rather than mixing unstable Perl or wayland-scanner binaries into
-          # its installed graph. Shell's newer dependency graph explicitly
-          # requires Perl 5.44, so allow that transition in its disposable CI
-          # container instead of masking a version selected by dependencies.
+          # Stage3 and Portage are independently published. Preserve the Perl
+          # transition guard for other targets. Wayland/scanner are coupled
+          # by Portage dependencies; allow both to transition together when the
+          # older scanner disappears from Gentoo rather than masking every
+          # available version.
           mkdir -p /etc/portage/package.mask
           export PKG
           python3 -c '
@@ -338,20 +342,11 @@ jobs:
           import portage
           from portage.versions import catpkgsplit, vercmp
           vardb = portage.db[portage.root]["vartree"].dbapi
-          for cp, boundary in (("dev-lang/perl", "5.44"), ("dev-libs/wayland", "1.26")):
-              if cp == "dev-lang/perl" and "caelestia-shell" in os.environ.get("PKG", ""):
-                  continue
-              # Scanner 1.26 blocks the older stage3 Wayland library; allow a
-              # matching Wayland upgrade for the KLookup CI job only.
-              if cp == "dev-libs/wayland" and "app-misc/klookup-" in os.environ.get("PKG", ""):
-                  continue
-              matches = vardb.match(cp)
-              if not matches or vercmp(catpkgsplit(matches[-1])[2], boundary) < 0:
-                  if cp == "dev-lang/perl":
-                      print(f">={cp}-{boundary}")
-                  else:
-                      print("<dev-libs/wayland-1.25.0")
-                      print(">=dev-util/wayland-scanner-1.26")
+          matches = vardb.match("dev-lang/perl")
+          if "caelestia-shell" not in os.environ.get("PKG", "") and (
+              not matches or vercmp(catpkgsplit(matches[-1])[2], "5.44") < 0
+          ):
+              print(">=dev-lang/perl-5.44")
           ' > /etc/portage/package.mask/ci-stage3-compat
 
           FAILED_PACKAGES=""
@@ -382,7 +377,7 @@ jobs:
           if [[ "$PKG" == *"caelestia-shell"* ]]; then
             # Hyproverlay's gui-wm/hyprland requires wayland-scanner pkgdatadir
             # to locate wayland.xml during protocol binding generation.
-            CI_GRAPH_PREREQUISITES+=('=dev-util/wayland-scanner-1.25.0' '=dev-cpp/glaze-7.0.2::hyproverlay')
+            CI_GRAPH_PREREQUISITES+=('dev-util/wayland-scanner' '=dev-cpp/glaze-7.0.2::hyproverlay')
           fi
           VIRTUAL_FLUTTER_SOURCE_ONLY=false
           if [[ "$PKG" == "=virtual/flutter-"* ]]; then

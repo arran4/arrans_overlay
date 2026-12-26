@@ -1,0 +1,40 @@
+Subject: [PATCH] fix: focus the default-action sender using the upstream Lua dispatcher
+
+--- a/services/NotifData.qml
++++ b/services/NotifData.qml
+@@ -53,6 +53,17 @@
+     property bool hasActionIcons
+     property list<var> actions
+
++    // Focus transfer is known to be user intent only on a default-action click.
++    function invokeAction(action: var): void {
++        const entry = notification?.desktopEntry ?? "";
++        const isDefault = action.identifier === "default";
++        action.invoke();
++        if (isDefault && entry) {
++            const escaped = entry.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
++            Hypr.dispatch(`hl.dsp.focus({ window = ${Hypr.luaString(`class:^${escaped}$`)} })`);
++        }
++    }
++
+     readonly property bool hasFullscreen: {
+         const monitor = Hypr.focusedMonitor;
+         const specialWs = Hypr.focusedSpecialWorkspace;
+@@ -167,7 +178,7 @@
+             notif.actions = (notif.notification.actions as Array).map(a => ({
+                         identifier: a.identifier,
+                         text: a.text,
+-                        invoke: () => a.invoke()
++                        invoke: () => notif.invokeAction(a)
+                     }));
+         }
+
+@@ -242,7 +253,7 @@
+         actions = (notification.actions as Array).map(a => ({
+                     identifier: a.identifier,
+                     text: a.text,
+-                    invoke: () => a.invoke()
++                    invoke: () => notif.invokeAction(a)
+                 }));
+     }
+ }

@@ -1,0 +1,52 @@
+Subject: [PATCH] fix: retain last valid keymap across transient IPC layout gaps
+
+--- a/plugin/src/Caelestia/Services/hyprdevices.cpp
++++ b/plugin/src/Caelestia/Services/hyprdevices.cpp
+@@ -55,7 +55,8 @@
+
+ HyprKeyboard::HyprKeyboard(QJsonObject ipcObject, QObject* parent)
+     : QObject(parent)
+-    , m_lastIpcObject(std::move(ipcObject)) {}
++    , m_lastIpcObject(std::move(ipcObject))
++    , m_lastValidKeymap(m_lastIpcObject.value(u"active_keymap"_s).toString()) {}
+
+ QVariantHash HyprKeyboard::lastIpcObject() const {
+     return m_lastIpcObject.toVariantHash();
+@@ -113,11 +114,16 @@
+         dirty = true;
+         emit layoutChanged();
+     }
+-    if (last.value(u"active_keymap"_s) != object.value(u"active_keymap"_s)) {
++    const auto keymap = object.value(u"active_keymap"_s).toString();
++    if (last.value(u"active_keymap"_s).toString() != keymap) {
+         dirty = true;
+         emit activeKeymapChanged();
+-        if (isMain && !last.value(u"active_keymap"_s).toString().isEmpty())
+-            toastKbLayout(object.value(u"active_keymap"_s).toString());
++        if (isMain && !keymap.isEmpty() && keymap != u"Unknown"_s) {
++            if (!m_lastValidKeymap.isEmpty() && m_lastValidKeymap != u"Unknown"_s && keymap != m_lastValidKeymap)
++                toastKbLayout(keymap);
++
++            m_lastValidKeymap = keymap;
++        }
+     }
+     if (last.value(u"capsLock"_s) != object.value(u"capsLock"_s)) {
+         dirty = true;
+--- a/plugin/src/Caelestia/Services/hyprdevices.hpp
++++ b/plugin/src/Caelestia/Services/hyprdevices.hpp
+@@ -4,6 +4,7 @@
+ #include <qobject.h>
+ #include <qqmlintegration.h>
+ #include <qqmllist.h>
++#include <qstring.h>
+
+ namespace caelestia::shell::services::hypr {
+
+@@ -47,6 +48,7 @@
+
+ private:
+     QJsonObject m_lastIpcObject;
++    QString m_lastValidKeymap;
+ };
+
+ class HyprDevices : public QObject {

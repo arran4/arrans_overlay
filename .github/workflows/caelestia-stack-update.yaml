@@ -146,6 +146,20 @@ jobs:
           M3SHAPES_PIN="${{ steps.versions.outputs.m3shapes_pin }}"
           CURRENT_M3SHAPES_PIN="${{ steps.versions.outputs.current_m3shapes_pin }}"
 
+          # Check every downstream patch against the exact verified release
+          # archive before committing a copied ebuild. A changed patch context
+          # is a manual review case, not an automatically publishable update.
+          verify_candidate() {
+            local url="$1" ebuild="$2" archive
+            archive=$(mktemp)
+            if ! curl --fail --silent --show-error --location --retry 3 "$url" -o "$archive" ||
+               ! python3 .github/scripts/verify_caelestia_patches.py "$ebuild" "$archive"; then
+              rm -f "$archive"
+              return 1
+            fi
+            rm -f "$archive"
+          }
+
           # Handle M3Shapes if the pin changed
           if [ -n "$M3SHAPES_PIN" ] && [ "$M3SHAPES_PIN" != "null" ] && [ "$M3SHAPES_PIN" != "$CURRENT_M3SHAPES_PIN" ]; then
             M3SHAPES_LATEST_EBUILD=$(find dev-qt/m3shapes -maxdepth 1 -name "m3shapes-*.ebuild" | sort -V | tail -n 1)
@@ -179,6 +193,7 @@ jobs:
             fi
             cp "$CURRENT_SHELL_EBUILD" "$NEW_SHELL_EBUILD"
             g2 manifest upsert-from-url "https://github.com/caelestia-dots/shell/archive/refs/tags/v${SHELL_VER}.tar.gz" "caelestia-shell-${SHELL_VER}.tar.gz" gui-apps/caelestia-shell/Manifest
+            verify_candidate "https://github.com/caelestia-dots/shell/archive/refs/tags/v${SHELL_VER}.tar.gz" "$NEW_SHELL_EBUILD"
 
             # Do not copy md5-dict to md5-cache: this previously introduced
             # invalid multiline BDEPEND/DEPEND/RDEPEND and failed g2 lint.
@@ -195,6 +210,7 @@ jobs:
             fi
             cp "$CURRENT_CLI_EBUILD" "$NEW_CLI_EBUILD"
             g2 manifest upsert-from-url "https://github.com/caelestia-dots/cli/archive/refs/tags/v${CLI_VER}.tar.gz" "caelestia-cli-${CLI_VER}.tar.gz" gui-apps/caelestia-cli/Manifest
+            verify_candidate "https://github.com/caelestia-dots/cli/archive/refs/tags/v${CLI_VER}.tar.gz" "$NEW_CLI_EBUILD"
           fi
 
       # There is deliberately no force push or branch recreation: GitHub will
@@ -226,11 +242,9 @@ jobs:
           cat > "$RUNNER_TEMP/caelestia-pr-body.md" <<'PR_BODY'
           Updates Caelestia stack. See the generated ebuild and Manifest changes for the precise versions.
 
-          This is an automated PR. Please review dependencies, patches, and QuickShell compatibility before merging.
-
-          Steps to verify:
-          1. Check if new QuickShell minimum version is required.
-          2. Verify patches still apply.
-          3. Verify build manually.
+          The updater verifies the release archive against its Manifest and applies
+          all inherited downstream patches in order before publishing. Native
+          package CI must still pass; review changed dependency requirements and
+          the upstream QuickShell lock revision before merging.
           PR_BODY
           gh pr create --head "$BRANCH" --base main --title 'Update Caelestia stack' --body-file "$RUNNER_TEMP/caelestia-pr-body.md" --label 'automated pr'
