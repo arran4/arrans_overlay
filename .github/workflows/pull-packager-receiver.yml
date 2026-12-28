@@ -90,7 +90,7 @@ jobs:
           [[ "$STAGE3_DIGEST" =~ ^sha256:[0-9a-f]{64}$ && "$PORTAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           stage3="${STAGE3_TAG%:*}@$STAGE3_DIGEST"
           portage="${PORTAGE_TAG%:*}@$PORTAGE_DIGEST"
-          mkdir candidate
+          mkdir "$RUNNER_TEMP/receiver-output"
           gh_binary=$(readlink -f -- "$(command -v gh)")
           volume="receiver-portage-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           docker create --platform linux/amd64 --name "$volume" -v /var/db/repos/gentoo "$portage" /bin/true >/dev/null
@@ -104,14 +104,14 @@ jobs:
             --mount "type=bind,source=$RUNNER_TEMP/masters/hyproverlay,target=/var/db/repos/hyproverlay,readonly" \
             --mount "type=bind,source=$PACKAGER,target=/usr/local/bin/pull-packager,readonly" \
             --mount "type=bind,source=$gh_binary,target=/usr/local/bin/gh,readonly" \
-            --mount "type=bind,source=$GITHUB_WORKSPACE/candidate,target=/candidate" \
+            --mount "type=bind,source=$RUNNER_TEMP/receiver-output,target=/output" \
             --workdir /var/db/repos/arrans-overlay \
             --env GH_TOKEN --env GH_PROMPT_DISABLED=1 --env GH_CONFIG_DIR=/tmp/gh \
             --env "OUTPUT_OWNER=$(id -u):$(id -g)" \
             "$stage3" /bin/bash -euc '
               [[ "$OUTPUT_OWNER" =~ ^[0-9]+:[0-9]+$ ]] || { echo "Invalid candidate owner" >&2; exit 1; }
               echo "Preparing native Portage configuration"
-              trap "chown -R $OUTPUT_OWNER /candidate" EXIT
+              trap "chown -R $OUTPUT_OWNER /output" EXIT
               mkdir -p /etc/portage/repos.conf
               printf "%s\n" "[DEFAULT]" "main-repo = gentoo" \
                 "[gentoo]" "location = /var/db/repos/gentoo" "auto-sync = no" \
@@ -130,8 +130,9 @@ jobs:
               [[ $(type -P portageq) == /usr/local/bin/portageq ]] || exit 1
               echo "Checking installed GitHub CLI"
               gh --version
-              pull-packager pull --config .pull-packager-receiver.txtar --target ebuild --output /candidate
+              pull-packager pull --config .pull-packager-receiver.txtar --target ebuild --output /output/candidate
             '
+          mv -- "$RUNNER_TEMP/receiver-output/candidate" candidate
 
       - id: inspect
         run: |
