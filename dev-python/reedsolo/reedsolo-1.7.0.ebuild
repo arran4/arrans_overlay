@@ -18,6 +18,7 @@ SRC_URI="https://files.pythonhosted.org/packages/f7/61/a67338cbecf370d464e71b10e
 
 LICENSE="|| ( Unlicense MIT-0 )"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64 ~arm ~arm64 ~x86"
 IUSE="+native-extensions"
 

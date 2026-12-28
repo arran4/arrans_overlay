@@ -127,7 +127,7 @@ jobs:
                 echo 'SLOT="0"'
                 echo 'KEYWORDS="~amd64 ~arm64"'
                 echo 'IUSE="+systemd rocm"'
-                echo 'RESTRICT="strip"'
+                echo 'RESTRICT="strip mirror"'
                 if [ -n "$bdepend" ]; then
                   echo "$bdepend"
                 fi

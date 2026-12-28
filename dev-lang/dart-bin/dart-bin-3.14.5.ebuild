@@ -20,6 +20,7 @@ SRC_URI="
 # double-conversion, and zlib in addition to Dart itself.
 LICENSE="Apache-2.0 Apache-2.0-with-LLVM-exceptions BSD MIT Unicode-3.0 ZLIB"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64 ~arm ~arm64 ~riscv"
 
 RDEPEND="!dev-lang/dart"

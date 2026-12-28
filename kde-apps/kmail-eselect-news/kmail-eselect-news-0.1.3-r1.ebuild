@@ -13,7 +13,7 @@ LICENSE="LGPL-2.1+ BSD-2 CC0-1.0 CC-BY-SA-4.0"
 SLOT="0"
 KEYWORDS="~amd64"
 IUSE="test"
-RESTRICT="!test? ( test )"
+RESTRICT="!test? ( test ) mirror"
 
 BDEPEND="kde-frameworks/extra-cmake-modules:0"
 

@@ -11,6 +11,7 @@ SRC_URI="
 
 LICENSE="MIT"
 SLOT="0/9"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 IUSE="sdl"
 

@@ -133,6 +133,7 @@ SRC_URI="
 # BoringSSL, ICU, Perfetto, RequireJS, and zlib.
 LICENSE="Apache-2.0 Apache-2.0-with-LLVM-exceptions BSD MIT Unicode-3.0 ZLIB"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 
 RDEPEND="!dev-lang/dart-bin"

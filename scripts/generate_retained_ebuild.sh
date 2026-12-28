@@ -73,7 +73,7 @@ S="\${WORKDIR}"
 LICENSE="MIT"
 SLOT="0"
 KEYWORDS="${keywords}"
-RESTRICT="strip"
+RESTRICT="strip mirror"
 
 RDEPEND="
 	elibc_glibc? ( sys-libs/glibc )

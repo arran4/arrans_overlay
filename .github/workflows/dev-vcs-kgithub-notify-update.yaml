@@ -148,6 +148,7 @@ jobs:
                 printf 'SRC_URI="https://github.com/%s/%s/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz"\n' "$github_owner" "$github_repo"
                 echo ''
                 echo 'LICENSE="BSD"'
+                echo 'RESTRICT="mirror"'
                 echo 'SLOT="0"'
                 printf 'KEYWORDS="%s"\n' "$keywords"
                 echo ''

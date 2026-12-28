@@ -12,6 +12,7 @@ SRC_URI="https://github.com/arran4/kgithub-notify/archive/refs/tags/v${PV}.tar.g
 
 LICENSE="BSD"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64 ~x86"
 
 RDEPEND="

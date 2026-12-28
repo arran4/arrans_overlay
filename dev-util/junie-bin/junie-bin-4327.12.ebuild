@@ -9,6 +9,7 @@ SRC_URI="
 
 LICENSE="JetBrains-User-Agreement"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64 ~arm64"
 IUSE=""
 

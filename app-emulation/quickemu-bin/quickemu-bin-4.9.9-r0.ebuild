@@ -14,6 +14,7 @@ S="${WORKDIR}/quickemu-${PV}"
 
 LICENSE="MIT"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64 ~arm64"
 REQUIRED_USE="${PYTHON_REQUIRED_USE}"
 

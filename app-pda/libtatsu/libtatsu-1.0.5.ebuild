@@ -9,6 +9,7 @@ SRC_URI="https://github.com/libimobiledevice/${PN}/releases/download/${PV}/${P}.
 
 LICENSE="LGPL-2.1"
 SLOT="0/0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 IUSE="static-libs"
 

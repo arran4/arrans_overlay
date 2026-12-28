@@ -7,7 +7,7 @@ SRC_URI="https://github.com/espressif/openocd-esp32/releases/download/v0.12.0-es
 LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="~amd64"
-RESTRICT="strip binchecks"
+RESTRICT="strip binchecks mirror"
 
 QA_PREBUILT="opt/openocd-esp32/bin/*"
 

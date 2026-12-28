@@ -16,7 +16,7 @@ S="${WORKDIR}/xtensa-esp-elf"
 LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="~amd64 ~arm64"
-RESTRICT="strip binchecks"
+RESTRICT="strip binchecks mirror"
 
 QA_PREBUILT="opt/xtensa-esp-elf/*"
 

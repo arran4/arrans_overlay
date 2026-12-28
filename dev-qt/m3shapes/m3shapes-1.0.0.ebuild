@@ -17,6 +17,7 @@ S="${WORKDIR}/${PN}-${M3SHAPES_REV}"
 
 LICENSE="MIT"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 
 DEPEND=">=dev-qt/qtbase-6.8:6"

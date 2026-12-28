@@ -16,6 +16,7 @@ S="${WORKDIR}/${PN}-python-${PV}"
 
 LICENSE="MIT"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 
 RDEPEND+="

@@ -70,6 +70,7 @@ SRC_URI="https://github.com/lukas-w/font-logos/releases/download/v${PV}/${P}.zip
 
 LICENSE="Unlicense"
 SLOT="0"
+RESTRICT="mirror"
 KEYWORDS="~amd64 ~arm ~arm64 ~loong ~ppc64 ~riscv ~x86"
 
 BDEPEND="app-arch/unzip"

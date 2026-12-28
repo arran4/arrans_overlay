@@ -70,6 +70,7 @@ jobs:
                 echo "HOMEPAGE=\"$homepage\""
                 echo 'SRC_URI="https://github.com/${{env.github_owner}}/${{env.github_repo}}/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz"'
                 echo 'LICENSE="GPL-2"'
+                echo 'RESTRICT="mirror"'
                 echo "SLOT=\"0\""
                 echo 'KEYWORDS="~x86"'
                 echo 'IUSE=""'

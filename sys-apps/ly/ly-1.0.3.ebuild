@@ -16,6 +16,7 @@ SRC_URI="
 
 LICENSE="WTFPL-2"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 IUSE="systemd"
 

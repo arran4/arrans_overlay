@@ -21,7 +21,7 @@ S="${WORKDIR}"
 LICENSE="MIT"
 SLOT="0"
 KEYWORDS="~amd64"
-RESTRICT="strip"
+RESTRICT="strip mirror"
 
 RDEPEND="
 	elibc_glibc? ( sys-libs/glibc )

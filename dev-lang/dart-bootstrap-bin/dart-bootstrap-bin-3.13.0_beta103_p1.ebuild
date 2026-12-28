@@ -18,7 +18,7 @@ S="${WORKDIR}/dart-sdk"
 LICENSE="Apache-2.0 Apache-2.0-with-LLVM-exceptions BSD MIT Unicode-3.0 ZLIB"
 SLOT="3.13"
 KEYWORDS="~amd64"
-RESTRICT="strip"
+RESTRICT="strip mirror"
 
 BDEPEND="app-arch/unzip"
 

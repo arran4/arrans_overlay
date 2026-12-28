@@ -42,7 +42,7 @@ RDEPEND="
 		)
 	)"
 
-RESTRICT="preserve-libs splitdebug"
+RESTRICT="preserve-libs splitdebug mirror"
 QA_PREBUILT="*"
 
 pkg_pretend() {
