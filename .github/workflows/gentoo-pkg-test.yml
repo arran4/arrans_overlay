@@ -41,7 +41,7 @@ jobs:
         with:
           name: gentoo-candidate
           path: ${{ runner.temp }}/gentoo-candidate
-      - uses: arran4/g2-action@98d19f25b72b1ef0b3e8222ce80c4fefc5bd5276 # v1.3
+      - uses: arran4/g2-action@v1.3
         if: inputs.candidate-base != ''
       - name: Verify staged receiver candidate
         if: inputs.candidate-base != ''
