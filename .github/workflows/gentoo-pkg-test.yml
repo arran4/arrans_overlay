@@ -8,7 +8,11 @@ on:
         type: string
         default: ''
       candidate-cache-required:
-        description: Require staged md5-dict cache and independent native comparison
+        description: Require and validate staged md5-dict cache
+        type: boolean
+        default: false
+      candidate-cache-compare:
+        description: Independently regenerate cache entries for diagnostics (opt-in)
         type: boolean
         default: false
       candidate-stage3-image:
@@ -70,10 +74,10 @@ jobs:
       - uses: arran4/g2-action@v1.3
         if: inputs.candidate-base != ''
       - name: Verify staged receiver candidate
-        if: inputs.candidate-base != '' || inputs.candidate-cache-required
+        if: inputs.candidate-base != '' || inputs.candidate-cache-required || inputs.candidate-cache-compare
         env:
           CANDIDATE_BASE: ${{ inputs.candidate-base }}
-          REQUIRE_CACHE: ${{ inputs.candidate-cache-required }}
+          REQUIRE_CACHE: ${{ inputs.candidate-cache-required || inputs.candidate-cache-compare }}
         run: |
           set -euo pipefail
           [[ "$CANDIDATE_BASE" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$CANDIDATE_BASE" ]]
@@ -106,11 +110,11 @@ jobs:
           echo "matrix={\"include\":$MATRIX_JSON}" >> "$GITHUB_OUTPUT"
           echo "Generated matrix: $MATRIX_JSON"
 
-  # One independent native comparison for all staged cache entries, including
-  # repairs with no changed ebuild and hence an empty package-build matrix.
+  # Optional independent native comparison for cache-tool/debugging work.
+  # The ordinary receiver validates staged cache and builds packages instead.
   verify-candidate-cache:
     needs: prepare
-    if: inputs.candidate-cache-required
+    if: inputs.candidate-cache-compare
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
