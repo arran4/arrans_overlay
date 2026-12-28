@@ -206,7 +206,7 @@ jobs:
       - name: Materialize verified candidate for native build
         if: inputs.candidate-base != ''
         env:
-          REQUIRE_CACHE: ${{ inputs.candidate-cache-required }}
+          REQUIRE_CACHE: ${{ inputs.candidate-cache-required || inputs.candidate-cache-compare }}
         run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" --apply-only "$REQUIRE_CACHE"
 
       - name: Resolve Gentoo build environment
