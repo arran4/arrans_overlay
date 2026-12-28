@@ -31,21 +31,103 @@ jobs:
       github.ref_name == github.event.repository.default_branch ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     outputs:
       base: ${{ steps.inspect.outputs.base }}
       changed: ${{ steps.inspect.outputs.changed }}
+      stage3-image: ${{ steps.environment.outputs.stage3-image }}
+      portage-image: ${{ steps.environment.outputs.portage-image }}
+      stage3-digest: ${{ steps.environment.outputs.stage3-digest }}
+      portage-digest: ${{ steps.environment.outputs.portage-digest }}
+      guru-sha: ${{ steps.environment.outputs.guru-sha }}
+      hypro-sha: ${{ steps.environment.outputs.hypro-sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: arran4/pull-packager@v0.1.19
+      - uses: arran4/pull-packager@v0.1.20
+        id: packager
         with:
-          mode: pull
-          target: ebuild
-          publish-mode: stage
-          config: .pull-packager-receiver.txtar
-          output: candidate
+          mode: install
+      - name: Resolve exact native staging environment
+        id: environment
+        env:
+          STAGE3_IMAGE: gentoo/stage3:amd64-openrc-20261123
+          PORTAGE_IMAGE: gentoo/portage:20261129
+        run: |
+          set -euo pipefail
+          digest_for() {
+            local image="$1" repository="${1%:*}" digest
+            docker pull --platform linux/amd64 "$image" >&2
+            digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" |
+              sed -n "s|^$repository@||p")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            printf '%s\n' "$digest"
+          }
+          stage3_digest=$(digest_for "$STAGE3_IMAGE")
+          portage_digest=$(digest_for "$PORTAGE_IMAGE")
+          printf 'stage3-image=%s\nstage3-digest=%s\nportage-image=%s\nportage-digest=%s\n' \
+            "$STAGE3_IMAGE" "$stage3_digest" "$PORTAGE_IMAGE" "$portage_digest" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/masters"
+          for spec in "guru https://github.com/gentoo-mirror/guru.git guru-sha" "hyproverlay https://codeberg.org/hyproverlay/hyproverlay.git hypro-sha"; do
+            read -r name url output <<< "$spec"
+            path="$RUNNER_TEMP/masters/$name"
+            git clone --depth 1 --no-tags "$url" "$path"
+            commit=$(git -C "$path" rev-parse HEAD)
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+            printf '%s=%s\n' "$output" "$commit" >> "$GITHUB_OUTPUT"
+          done
+      - name: Stage package files and native cache in Gentoo
+        env:
+          PACKAGER: ${{ steps.packager.outputs.binary-path }}
+          STAGE3_TAG: ${{ steps.environment.outputs.stage3-image }}
+          PORTAGE_TAG: ${{ steps.environment.outputs.portage-image }}
+          STAGE3_DIGEST: ${{ steps.environment.outputs.stage3-digest }}
+          PORTAGE_DIGEST: ${{ steps.environment.outputs.portage-digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$STAGE3_DIGEST" =~ ^sha256:[0-9a-f]{64}$ && "$PORTAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          stage3="${STAGE3_TAG%:*}@$STAGE3_DIGEST"
+          portage="${PORTAGE_TAG%:*}@$PORTAGE_DIGEST"
+          mkdir candidate
+          gh_binary=$(readlink -f -- "$(command -v gh)")
+          volume="receiver-portage-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker create --platform linux/amd64 --name "$volume" -v /var/db/repos/gentoo "$portage" /bin/true >/dev/null
+          trap 'docker rm -v "$volume" >/dev/null' EXIT
+          # Read-only GitHub permissions, no persisted checkout credentials, no Docker
+          # socket; only candidate output is writable on the host.
+          docker run --rm --platform linux/amd64 --security-opt no-new-privileges \
+            --volumes-from "$volume:ro" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/var/db/repos/arrans-overlay,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/masters/guru,target=/var/db/repos/guru,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/masters/hyproverlay,target=/var/db/repos/hyproverlay,readonly" \
+            --mount "type=bind,source=$PACKAGER,target=/usr/local/bin/pull-packager,readonly" \
+            --mount "type=bind,source=$gh_binary,target=/usr/local/bin/gh,readonly" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/candidate,target=/candidate" \
+            --workdir /var/db/repos/arrans-overlay \
+            --env GH_TOKEN --env GH_PROMPT_DISABLED=1 --env GH_CONFIG_DIR=/tmp/gh \
+            --env "OUTPUT_OWNER=$(id -u):$(id -g)" \
+            "$stage3" /bin/bash -euc '
+              [[ "$OUTPUT_OWNER" =~ ^[0-9]+:[0-9]+$ ]]
+              trap "chown -R $OUTPUT_OWNER /candidate" EXIT
+              mkdir -p /etc/portage/repos.conf
+              printf "%s\n" "[DEFAULT]" "main-repo = gentoo" \
+                "[gentoo]" "location = /var/db/repos/gentoo" "auto-sync = no" \
+                "[guru]" "location = /var/db/repos/guru" "auto-sync = no" \
+                "[hyproverlay]" "location = /var/db/repos/hyproverlay" "auto-sync = no" \
+                "[arrans-overlay]" "location = /var/db/repos/arrans-overlay" "masters = gentoo guru hyproverlay" "auto-sync = no" \
+                > /etc/portage/repos.conf/zz-receiver.conf
+              # Public release downloads use GH_TOKEN. Do not pass it to
+              # native metadata evaluation; Portage performs its own sandboxing.
+              native_portageq=$(command -v portageq)
+              [[ "$native_portageq" == /usr/bin/portageq ]]
+              printf "%s\n" "#!/bin/bash" "exec env -u GH_TOKEN -u GITHUB_TOKEN \"$native_portageq\" \"\$@\"" > /usr/local/bin/portageq
+              chmod 755 /usr/local/bin/portageq
+              gh --version
+              pull-packager pull --config .pull-packager-receiver.txtar --target ebuild --output /candidate
+            '
+
       - id: inspect
         run: |
           set -euo pipefail
@@ -67,6 +149,13 @@ jobs:
     uses: ./.github/workflows/gentoo-pkg-test.yml
     with:
       candidate-base: ${{ needs.stage.outputs.base }}
+      candidate-cache-required: true
+      candidate-stage3-image: ${{ needs.stage.outputs.stage3-image }}
+      candidate-portage-image: ${{ needs.stage.outputs.portage-image }}
+      candidate-stage3-digest: ${{ needs.stage.outputs.stage3-digest }}
+      candidate-portage-digest: ${{ needs.stage.outputs.portage-digest }}
+      candidate-guru-sha: ${{ needs.stage.outputs.guru-sha }}
+      candidate-hypro-sha: ${{ needs.stage.outputs.hypro-sha }}
 
   publish:
     needs: [stage, verify]
@@ -84,7 +173,7 @@ jobs:
         with:
           name: gentoo-candidate
           path: ${{ runner.temp }}/gentoo-candidate
-      - uses: arran4/pull-packager@v0.1.19
+      - uses: arran4/pull-packager@v0.1.20
         with:
           mode: publish
           target: ebuild
