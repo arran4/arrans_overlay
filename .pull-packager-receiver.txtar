@@ -12,11 +12,5 @@ https://github.com/arran4/directoryGrouperBySize
 https://github.com/arran4/phonenumber
 -- gentoo-metadata.json --
 {
-  "maintainers": [
-    {
-      "type": "person",
-      "email": "gentoo@arran4.com",
-      "name": "Arran Ubels"
-    }
-  ]
+  "fallbacks": []
 }
