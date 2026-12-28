@@ -39,12 +39,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: arran4/pull-packager@871bf3d404b45e9f3b5938d854e27c687963a6b2
+      - uses: arran4/pull-packager@v0.1.19
         with:
           mode: pull
           target: ebuild
           publish-mode: stage
-          version: v0.1.16
           config: .pull-packager-receiver.txtar
           output: candidate
       - id: inspect
@@ -85,12 +84,11 @@ jobs:
         with:
           name: gentoo-candidate
           path: ${{ runner.temp }}/gentoo-candidate
-      - uses: arran4/pull-packager@871bf3d404b45e9f3b5938d854e27c687963a6b2
+      - uses: arran4/pull-packager@v0.1.19
         with:
           mode: publish
           target: ebuild
           publish-mode: create-pr
-          version: v0.1.16
           output: ${{ runner.temp }}/gentoo-candidate
           verified-base: ${{ needs.stage.outputs.base }}
           verification-result: ${{ needs.verify.result }}
