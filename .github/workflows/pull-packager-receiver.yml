@@ -109,7 +109,8 @@ jobs:
             --env GH_TOKEN --env GH_PROMPT_DISABLED=1 --env GH_CONFIG_DIR=/tmp/gh \
             --env "OUTPUT_OWNER=$(id -u):$(id -g)" \
             "$stage3" /bin/bash -euc '
-              [[ "$OUTPUT_OWNER" =~ ^[0-9]+:[0-9]+$ ]]
+              [[ "$OUTPUT_OWNER" =~ ^[0-9]+:[0-9]+$ ]] || { echo "Invalid candidate owner" >&2; exit 1; }
+              echo "Preparing native Portage configuration"
               trap "chown -R $OUTPUT_OWNER /candidate" EXIT
               mkdir -p /etc/portage/repos.conf
               printf "%s\n" "[DEFAULT]" "main-repo = gentoo" \
@@ -120,10 +121,14 @@ jobs:
                 > /etc/portage/repos.conf/zz-receiver.conf
               # Public release downloads use GH_TOKEN. Do not pass it to
               # native metadata evaluation; Portage performs its own sandboxing.
-              native_portageq=$(command -v portageq)
-              [[ "$native_portageq" == /usr/bin/portageq ]]
+              native_portageq=$(type -P portageq) || { echo "Gentoo stage3 has no executable portageq" >&2; exit 1; }
+              printf "Native Portage executable: %s\n" "$native_portageq"
+              [[ "$native_portageq" == /* && "$native_portageq" != /usr/local/bin/portageq && -x "$native_portageq" ]] || { echo "Unexpected native portageq path" >&2; exit 1; }
               printf "%s\n" "#!/bin/bash" "exec env -u GH_TOKEN -u GITHUB_TOKEN \"$native_portageq\" \"\$@\"" > /usr/local/bin/portageq
               chmod 755 /usr/local/bin/portageq
+              export PATH="/usr/local/bin:$PATH"
+              [[ $(type -P portageq) == /usr/local/bin/portageq ]] || exit 1
+              echo "Checking installed GitHub CLI"
               gh --version
               pull-packager pull --config .pull-packager-receiver.txtar --target ebuild --output /candidate
             '
