@@ -140,6 +140,9 @@ jobs:
             source /usr/share/esp-idf/export.sh
             idf.py --version
 
+            # Confirm Portage selected the maintained provider.
+            [[ "$(cat /var/db/pkg/dev-python/esp-pylib-*/repository)" == gentoo ]]
+
             # Test all touched Python package imports
             python3 -c "import esp_pylib; import idf_component_manager.idf_extensions; import esp_coredump; import esp_idf_monitor; import esp_idf_panic_decoder; import esp_idf_diag; import esp_idf_kconfig; import esp_idf_nvs_partition_gen; import esp_idf_size; import esptool; import sys, unittest.mock; sys.modules[\"gdb\"] = unittest.mock.MagicMock(); import freertos_gdb; print(\"All ESP-IDF Python module imports succeeded!\")"
           '
