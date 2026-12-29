@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 5275a4398f707f04fcad1dc6f771541344ead107
+#   commit: a4833b7e2d568a0c741d83616008ac13b008e3e3
 #   workflow: .github/workflows/dev-util-ast-grep-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -14,6 +14,7 @@ SRC_URI+="https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-x86_
 SRC_URI+=" -> ${P}-app-x86_64-unknown-linux-gnu.zip  )   arm64? (   "
 SRC_URI+="https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-aarch64-unknown-linux-gnu.zip "
 SRC_URI+=" -> ${P}-app-aarch64-unknown-linux-gnu.zip  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="MIT"
 SLOT="0"

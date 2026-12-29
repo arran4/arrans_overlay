@@ -1,0 +1,9 @@
+DESCRIPTION=Structural search, linting and rewriting for source code
+EAPI=8
+HOMEPAGE=https://ast-grep.github.io/
+KEYWORDS=~amd64 ~arm64
+LICENSE=MIT
+RESTRICT=mirror
+SLOT=0
+SRC_URI=amd64? ( https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-x86_64-unknown-linux-gnu.zip -> ast-grep-bin-0.51.4-app-x86_64-unknown-linux-gnu.zip ) arm64? ( https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-aarch64-unknown-linux-gnu.zip -> ast-grep-bin-0.51.4-app-aarch64-unknown-linux-gnu.zip )
+_md5_=bc0efeb5e43f808a62c0553b6d640ab7
