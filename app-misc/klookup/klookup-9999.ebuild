@@ -21,7 +21,7 @@ BDEPEND="
 "
 DEPEND="
 	dev-qt/qtbase:6[dbus,gui,network,widgets]
-	dev-qt/qtdeclarative:6
+	dev-qt/qtdeclarative:6[widgets]
 	kde-frameworks/kcoreaddons:6
 	kde-frameworks/kconfig:6
 	kde-frameworks/kdbusaddons:6

@@ -1,0 +1,22 @@
+name: Dart binary SDK packaging regression
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    paths:
+      - 'dev-lang/dart-bin/**'
+      - 'scripts/maintain_virtuals.py'
+      - 'scripts/test_dart_bin_install.py'
+      - 'scripts/testdata/dart-bin-install/**'
+      - '.github/workflows/dev-lang-dart-bin-update.yaml'
+      - '.github/workflows/dart-bin-install-regression.yaml'
+
+jobs:
+  install-fixtures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Exercise the current ebuild and future updater output
+        run: python3 -m unittest -v scripts/test_dart_bin_install.py

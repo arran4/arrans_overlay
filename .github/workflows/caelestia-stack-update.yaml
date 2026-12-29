@@ -166,7 +166,8 @@ jobs:
 
             # g2's md5-dict representation is not an md5-cache file: copying it
             # there can create invalid multiline dependency entries.
-            g2 cache generate dev-qt/m3shapes
+            # Hosted discovery lacks Portage masters; preserve the cache until native PR validation.
+            g2 cache generate --skip-on-unavailable-metadata dev-qt/m3shapes
           fi
 
           if [ -n "$SHELL_VER" ] && [ "$SHELL_VER" != "null" ] && [ "$SHELL_VER" != "$CURRENT_SHELL" ]; then
@@ -182,7 +183,7 @@ jobs:
             # Do not copy md5-dict to md5-cache: this previously introduced
             # invalid multiline BDEPEND/DEPEND/RDEPEND and failed g2 lint.
             # Portage generates its own canonical md5-cache when needed.
-            g2 cache generate gui-apps/caelestia-shell
+            g2 cache generate --skip-on-unavailable-metadata gui-apps/caelestia-shell
           fi
 
           if [ -n "$CLI_VER" ] && [ "$CLI_VER" != "null" ] && [ "$CLI_VER" != "$CURRENT_CLI" ]; then

@@ -1,0 +1,11 @@
+DEFINED_PHASES=install postinst
+DESCRIPTION=Opt-in GoCDM login-manager configuration for local systemd VTs
+EAPI=8
+HOMEPAGE=https://github.com/arran4/arrans_overlay
+IUSE=getty systemd
+KEYWORDS=~amd64 ~arm64
+LICENSE=GPL-2
+RDEPEND=>=app-misc/gocdm-bin-0.0.29-r1 getty? ( systemd? ( sys-apps/systemd ) )
+REQUIRED_USE=getty? ( systemd )
+SLOT=0
+_md5_=d75b8ad647dcbcb9874cf1f1f3d1f504

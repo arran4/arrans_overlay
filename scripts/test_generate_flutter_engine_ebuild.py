@@ -68,7 +68,29 @@ class ReviewedExclusionTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "unreviewed Clang seed"):
             generator.reviewed_exclusions_for_flutter_version(
-                "3.51.0", generator.REVIEWED_EXCLUSIONS
+                "3.48.0", generator.REVIEWED_EXCLUSIONS
+            )
+        modern = generator.reviewed_exclusions_for_flutter_version(
+            "3.51.0", generator.REVIEWED_EXCLUSIONS
+        )
+        bumped = {
+            "packages": [{
+                "package": "fuchsia/third_party/clang/linux-amd64",
+                "version": "git_revision:" + "1" * 40,
+            }],
+            "condition": 'host_os == "linux" or host_os == "mac"',
+            "dep_type": "cipd",
+        }
+        self.assertEqual(
+            generator.validate_reviewed_exclusion(
+                destination, bumped, modern, exact_revision=False
+            ),
+            "system GCC selected by --no-clang",
+        )
+        bumped["condition"] = "host_os == 'win'"
+        with self.assertRaisesRegex(ValueError, "DEPS exclusion changed"):
+            generator.validate_reviewed_exclusion(
+                destination, bumped, modern, exact_revision=False
             )
 
     def test_flutter_350_reviews_do_not_mutate_347_source_graph(self):
@@ -81,7 +103,15 @@ class ReviewedExclusionTest(unittest.TestCase):
         )
         self.assertEqual(original, generator.REVIEWED_EXCLUSIONS)
         self.assertEqual(original, baseline)
-        self.assertEqual(set(original), set(changed))
+        self.assertEqual(
+            set(original) - {
+                "engine/src/flutter/third_party/icu",
+                "engine/src/flutter/third_party/re2",
+            },
+            set(changed),
+        )
+        self.assertNotIn("engine/src/flutter/third_party/icu", changed)
+        self.assertNotIn("engine/src/flutter/third_party/re2", changed)
         for destination, (identity, reason) in changed.items():
             with self.subTest(destination=destination):
                 self.assertEqual(reason, original[destination][1])
@@ -100,73 +130,237 @@ class ReviewedExclusionTest(unittest.TestCase):
             "@70b1130380fcbf1d1e9719ee78ba7202a5161424"
         )
         from unittest import mock
-        with mock.patch.object(generator, "FLUTTER_VERSION", "3.50.0"):
-            source = generator.git_source(
-                "engine/src/flutter/third_party/shaderc", url
-            )
-            self.assertEqual(source.archive_kind, "gitiles")
-            self.assertEqual(source.identifier, "SHADERC")
-            self.assertEqual(
-                source.unpacked_source(), "shaderc-${SHADERC_REV}"
-            )
-            self.assertEqual(
-                source.repository,
-                "https://flutter.googlesource.com/third_party/shaderc",
-            )
-            swiftshader = generator.git_source(
-                "engine/src/flutter/third_party/swiftshader",
-                "https://flutter.googlesource.com/third_party/"
-                "swiftshader.git@1be9f83618f8ba258431c0c13d7a083eb193df11",
-            )
-            self.assertEqual(swiftshader.archive_kind, "gitiles")
-            self.assertEqual(swiftshader.identifier, "SWIFTSHADER")
-            self.assertEqual(
-                swiftshader.unpacked_source(),
-                "swiftshader-${SWIFTSHADER_REV}",
-            )
-            glslang = generator.git_source(
-                "engine/src/flutter/third_party/vulkan-deps/glslang/src",
-                "https://flutter.googlesource.com/third_party/glslang"
-                "@fdbdca9263a4c09dbfb4a51c76e3e9d9f52bc504",
-            )
-            self.assertEqual(glslang.archive_kind, "gitiles")
-            self.assertEqual(glslang.identifier, "VK_GLSLANG")
-            self.assertEqual(
-                glslang.unpacked_source(), "glslang-${VK_GLSLANG_REV}"
-            )
-            self.assertEqual(
-                glslang.repository,
-                "https://flutter.googlesource.com/third_party/glslang",
-            )
-            with self.assertRaisesRegex(ValueError, "unreviewed"):
-                generator.git_source(
+        for version in ("3.50.0", "3.50.1", "3.50.2"):
+            with mock.patch.object(generator, "FLUTTER_VERSION", version):
+                source = generator.git_source(
+                    "engine/src/flutter/third_party/shaderc", url
+                )
+                self.assertEqual(source.archive_kind, "github+gitiles-patch")
+                self.assertEqual(source.identifier, "SHADERC")
+                self.assertEqual(
+                    source.unpacked_source(), "shaderc-${SHADERC_REV}"
+                )
+                self.assertEqual(
+                    source.repository, "https://github.com/google/shaderc"
+                )
+                self.assertEqual(
+                    source.revision, "0c40fcc31d5cf56fba33bff0b1d469c344139cd8"
+                )
+                self.assertEqual(
+                    source.patch_repository,
+                    "https://flutter.googlesource.com/third_party/shaderc",
+                )
+                self.assertEqual(
+                    source.patch_revision,
+                    "70b1130380fcbf1d1e9719ee78ba7202a5161424",
+                )
+                self.assertEqual(
+                    source.patch_filename, "flutter-dep-shaderc-70b11303.patch.b64"
+                )
+                swiftshader = generator.git_source(
+                    "engine/src/flutter/third_party/swiftshader",
+                    "https://flutter.googlesource.com/third_party/"
+                    "swiftshader.git@1be9f83618f8ba258431c0c13d7a083eb193df11",
+                )
+                self.assertEqual(
+                    swiftshader.archive_kind, "github+gitiles-patch"
+                )
+                self.assertEqual(swiftshader.identifier, "SWIFTSHADER")
+                self.assertEqual(
+                    swiftshader.unpacked_source(),
+                    "swiftshader-${SWIFTSHADER_REV}",
+                )
+                self.assertEqual(
+                    swiftshader.repository,
+                    "https://github.com/google/swiftshader",
+                )
+                self.assertEqual(
+                    swiftshader.patch_revision,
+                    "1be9f83618f8ba258431c0c13d7a083eb193df11",
+                )
+                glslang = generator.git_source(
                     "engine/src/flutter/third_party/vulkan-deps/glslang/src",
                     "https://flutter.googlesource.com/third_party/glslang"
-                    "@0000000000000000000000000000000000000000",
+                    "@fdbdca9263a4c09dbfb4a51c76e3e9d9f52bc504",
                 )
-            with self.assertRaisesRegex(ValueError, "unreviewed"):
-                generator.git_source(
-                    "engine/src/flutter/third_party/shaderc",
-                    url.replace("70b11303", "00000000"),
+                self.assertEqual(glslang.archive_kind, "github+gitiles-patch")
+                self.assertEqual(glslang.identifier, "VK_GLSLANG")
+                self.assertEqual(
+                    glslang.unpacked_source(), "glslang-${VK_GLSLANG_REV}"
+                )
+                self.assertEqual(
+                    glslang.repository, "https://github.com/KhronosGroup/glslang"
+                )
+                self.assertEqual(
+                    glslang.patch_revision,
+                    "fdbdca9263a4c09dbfb4a51c76e3e9d9f52bc504",
+                )
+                with self.assertRaisesRegex(ValueError, "unreviewed"):
+                    generator.git_source(
+                        "engine/src/flutter/third_party/vulkan-deps/glslang/src",
+                        "https://flutter.googlesource.com/third_party/glslang"
+                        "@0000000000000000000000000000000000000000",
+                    )
+                with self.assertRaisesRegex(ValueError, "unreviewed"):
+                    generator.git_source(
+                        "engine/src/flutter/third_party/shaderc",
+                        url.replace("70b11303", "00000000"),
+                    )
+
+    def test_flutter_350_patch_exclusions_are_still_exact(self):
+        expected = generator.reviewed_exclusions_for_flutter_version(
+            "3.50.0", generator.REVIEWED_EXCLUSIONS
+        )
+        for version in ("3.50.1", "3.50.2"):
+            with self.subTest(version=version):
+                self.assertEqual(
+                    generator.reviewed_exclusions_for_flutter_version(
+                        version, generator.REVIEWED_EXCLUSIONS
+                    ), expected,
                 )
 
+    def test_flutter_347_git_sources_remain_generic(self):
+        from unittest import mock
+
+        destination = "engine/src/flutter/third_party/shaderc"
+        upstream = (
+            "https://chromium.googlesource.com/external/"
+            "github.com/google/shaderc@" + "a" * 40
+        )
+        with mock.patch.object(generator, "FLUTTER_VERSION", "3.47.8"):
+            source = generator.git_source(destination, upstream)
+            abseil = generator.git_source(
+                "engine/src/third_party/abseil-cpp",
+                "https://chromium.googlesource.com/chromium/src/third_party/"
+                "abseil-cpp@" + "b" * 40,
+            )
+        self.assertEqual(source.archive_kind, "github")
+        self.assertEqual(source.repository, "https://github.com/google/shaderc")
+        self.assertEqual(source.identifier, "SHADERC")
+        self.assertEqual(abseil.repository, "https://github.com/abseil/abseil-cpp")
+        self.assertEqual(abseil.filename, f"flutter-dep-abseil-cpp-{'b' * 8}.tar.gz")
+
+    def test_flutter_350_chromium_mirror_sources_avoid_distfile_collisions(self):
+        from unittest import mock
+
+        with mock.patch.object(generator, "FLUTTER_VERSION", "3.50.2"):
+            icu = generator.git_source(
+                "engine/src/flutter/third_party/icu",
+                "https://chromium.googlesource.com/chromium/deps/icu.git"
+                "@5aa526207171ecadf31597f0980a7b7ad8872f33",
+            )
+            abseil = generator.git_source(
+                "engine/src/third_party/abseil-cpp",
+                "https://chromium.googlesource.com/chromium/src/third_party/"
+                "abseil-cpp@ff6e8ce3e932c16cebd1611c8fc42c45080a0e55",
+            )
+        self.assertEqual(
+            icu.repository,
+            "https://github.com/chromium-full-mirror/chromium_deps_icu",
+        )
+        self.assertEqual(icu.filename, "dart-dep-chromium-icu-5aa52620.tar.gz")
+        self.assertEqual(
+            icu.unpacked_source(), "chromium_deps_icu-${ICU_REV}"
+        )
+        self.assertEqual(
+            abseil.repository,
+            "https://github.com/chromium-full-mirror/"
+            "chromium_src_third_party_abseil-cpp",
+        )
+        self.assertEqual(
+            abseil.filename, "flutter-dep-chromium-abseil-cpp-ff6e8ce3.tar.gz"
+        )
+        self.assertEqual(
+            generator.unpack_source_variable(abseil), "ABSEIL_CPP_SRC"
+        )
+
+    def test_flutter_350_fork_identity_changes_fail_closed(self):
+        from unittest import mock
+
+        cases = (
+            (
+                "engine/src/flutter/third_party/shaderc",
+                "https://flutter.googlesource.com/third_party/shaderc",
+                "70b1130380fcbf1d1e9719ee78ba7202a5161424",
+            ),
+            (
+                "engine/src/flutter/third_party/swiftshader",
+                "https://flutter.googlesource.com/third_party/swiftshader.git",
+                "1be9f83618f8ba258431c0c13d7a083eb193df11",
+            ),
+            (
+                "engine/src/flutter/third_party/vulkan-deps/glslang/src",
+                "https://flutter.googlesource.com/third_party/glslang",
+                "fdbdca9263a4c09dbfb4a51c76e3e9d9f52bc504",
+            ),
+        )
+        for version in ("3.50.0", "3.50.1", "3.50.2"):
+            with mock.patch.object(generator, "FLUTTER_VERSION", version):
+                for destination, repository, revision in cases:
+                    with self.subTest(version=version, destination=destination):
+                        with self.assertRaisesRegex(ValueError, "unreviewed"):
+                            generator.git_source(
+                                destination, repository + "@" + "0" * 40
+                            )
+                        with self.assertRaisesRegex(ValueError, "unreviewed"):
+                            generator.git_source(
+                                destination,
+                                repository.replace("flutter.googlesource.com",
+                                                   "other.googlesource.com")
+                                + "@" + revision,
+                            )
+
+    def test_vulkan_children_derived_from_active_deps(self):
+        parent = "engine/src/flutter/third_party/vulkan-deps"
+        legacy = [(parent, "legacy parent")]
+        explicit = [
+            ("engine/src/" + destination, revision)
+            for _ident, _repo, revision, destination
+            in generator.VULKAN_DEPS_SUBPACKAGES
+        ]
+        self.assertFalse(
+            generator.uses_explicit_vulkan_subpackages(legacy)
+        )
+        with self.assertRaisesRegex(ValueError, "requires explicit Vulkan"):
+            generator.uses_explicit_vulkan_subpackages(
+                legacy, require_explicit=True
+            )
+        self.assertTrue(
+            generator.uses_explicit_vulkan_subpackages(legacy + explicit)
+        )
+        with self.assertRaisesRegex(ValueError, "unreviewed explicit Vulkan"):
+            generator.uses_explicit_vulkan_subpackages(
+                legacy + explicit[:-1]
+            )
+        with self.assertRaisesRegex(ValueError, "unreviewed explicit Vulkan"):
+            generator.uses_explicit_vulkan_subpackages(
+                legacy + explicit + [(parent + "/unexpected/src", "x")]
+            )
+
     def test_gitiles_source_unpack_isolated_and_idempotent(self):
-        basic = "src_unpack() {\n\tdefault\n\n\t# existing moves\n}\n"
+        basic = (
+            "src_unpack() {\n\tdefault\n\n\t# existing moves\n}\n\n"
+            "src_prepare() {\n\tdefault\n\n\t# existing prep\n}\n"
+        )
         block = (
             "SRC_URI=\"\n"
-            "\t+archive/${SHADERC_REV}.tar.gz\n"
-            "\t+archive/${SWIFTSHADER_REV}.tar.gz\n"
-            "\t+archive/${VK_GLSLANG_REV}.tar.gz\n\""
+            "\t${SHADERC_GIT}/+/${SHADERC_PATCH_REV}%5E%21?format=TEXT\n"
+            "\t${SWIFTSHADER_GIT}/+/${SWIFTSHADER_PATCH_REV}%5E%21?format=TEXT\n"
+            "\t${FLUTTER_GLSLANG_GIT}/+/${VK_GLSLANG_PATCH_REV}%5E%21?format=TEXT\n\""
         )
         modified = generator.install_gitiles_shaderc_unpack(basic, block)
         self.assertIn("for archive in ${A}; do", modified)
+        self.assertIn("*.patch.b64) continue ;;", modified)
         self.assertIn("unpack \"${archive}\"", modified)
-        self.assertIn("shaderc-${SHADERC_REV}", modified)
-        self.assertIn("swiftshader-${SWIFTSHADER_REV}", modified)
-        self.assertIn("glslang-${VK_GLSLANG_REV}", modified)
-        self.assertIn("flutter-dep-vk-glslang-", modified)
+        self.assertIn("base64 -d", modified)
+        self.assertIn('git apply "${T}/shaderc.patch" || die', modified)
+        self.assertIn('git apply "${T}/swiftshader.patch" || die', modified)
+        self.assertIn('git apply "${T}/vk-glslang.patch" || die', modified)
         self.assertIn(
-            "flutter-dep-shaderc-${SHADERC_REV:0:8}", modified
+            "flutter-dep-shaderc-${SHADERC_PATCH_REV:0:8}.patch.b64", modified
+        )
+        self.assertLess(
+            modified.index("git apply"), modified.index("\tdefault\n")
         )
         self.assertEqual(
             generator.install_gitiles_shaderc_unpack(modified, block),
@@ -175,6 +369,47 @@ class ReviewedExclusionTest(unittest.TestCase):
         self.assertEqual(
             generator.install_gitiles_shaderc_unpack(basic, ""),
             basic,
+        )
+
+    def test_optional_const_finder_install_for_350_and_idempotent(self):
+        sample = (
+            "\tdoins out/host_debug/icudtl.dat\n"
+            "\tdoins out/host_debug/gen/const_finder.dart.snapshot\n"
+            "\tdoins out/host_debug/gen/flutter/lib/snapshot/isolate_snapshot.bin\n"
+        )
+        self.assertEqual(
+            generator.install_optional_const_finder(sample, "3.47.8"),
+            sample,
+        )
+        updated = generator.install_optional_const_finder(sample, "3.50.2")
+        self.assertIn(
+            "\tif [[ -f flutter/tools/const_finder/BUILD.gn ]]; then\n"
+            "\t\tdoins out/host_debug/gen/const_finder.dart.snapshot\n"
+            "\tfi\n",
+            updated,
+        )
+        self.assertEqual(
+            generator.install_optional_const_finder(updated, "3.50.2"),
+            updated,
+        )
+
+    def test_engine_version_exports_for_350_and_idempotent(self):
+        sample = (
+            "src_configure() {\n"
+            "\ttc-export AR CC CXX NM RANLIB READELF STRIP\n\n"
+            "\tpython3 flutter/tools/gn\n"
+            "}\n"
+        )
+        self.assertEqual(
+            generator.install_engine_version_exports(sample, "3.47.8"),
+            sample,
+        )
+        updated = generator.install_engine_version_exports(sample, "3.50.2")
+        self.assertIn('export FLUTTER_ENGINE_VERSION="${FLUTTER_ENGINE_REV}"', updated)
+        self.assertIn('export DART_VERSION="${SDK_REV}"', updated)
+        self.assertEqual(
+            generator.install_engine_version_exports(updated, "3.50.2"),
+            updated,
         )
 
     def test_unchanged_reviewed_git_exclusion_succeeds(self):
@@ -644,6 +879,122 @@ class ToolchainConfigurationTest(unittest.TestCase):
             "flutter-engine-gcc-display-list-r1.patch",
             self.ebuild_text,
         )
+
+
+class DurabilityAndDiagnosticsTest(unittest.TestCase):
+    def test_future_minor_allows_tool_bumps_and_aggregates_blockers(self):
+        from unittest import mock
+
+        dart_rev = "1" * 40
+        devtools_rev = "2" * 40
+        deps = {
+            "vars": {
+                "dart_revision": dart_rev,
+                "dart_devtools_rev": devtools_rev,
+                "download_dart_sdk": True,
+            },
+            "deps": {
+                **{
+                    "engine/src/" + dest: (
+                        "https://chromium.googlesource.com/external/github.com/"
+                        + repo.removeprefix("https://github.com/")
+                        + "@"
+                        + "3" * 40
+                    )
+                    for _id, repo, _rev, dest in generator.VULKAN_DEPS_SUBPACKAGES
+                },
+                "engine/src/flutter/prebuilts/linux-arm64/dart-sdk": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "flutter/dart-sdk/linux-arm64",
+                        "version": f"git_revision:{dart_rev}",
+                    }],
+                    "condition": 'host_os == "linux" and download_dart_sdk',
+                },
+                "engine/src/flutter/prebuilts/linux-x64/dart-sdk": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "flutter/dart-sdk/linux-amd64",
+                        "version": f"git_revision:{dart_rev}",
+                    }],
+                    "condition": 'host_os == "linux" and download_dart_sdk',
+                },
+                "engine/src/flutter/buildtools/linux-x64/clang": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "fuchsia/third_party/clang/linux-amd64",
+                        "version": "git_revision:" + "4" * 40,
+                    }],
+                    "condition": 'host_os == "linux" or host_os == "mac"',
+                },
+                "engine/src/flutter/third_party/gn": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "gn/gn/${{platform}}",
+                        "version": "git_revision:" + "5" * 40,
+                    }],
+                },
+                "third_party/ninja": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "infra/3pp/tools/ninja/${{platform}}",
+                        "version": "version:3@1.14.0",
+                    }],
+                },
+                "engine/src/flutter/third_party/dart/third_party/devtools": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "dart/third_party/flutter/devtools",
+                        "version": f"git_revision:{devtools_rev}",
+                    }],
+                },
+                "engine/src/flutter/third_party/vulkan-deps": (
+                    "https://chromium.googlesource.com/vulkan-deps@" + "6" * 40
+                ),
+                # Upstream shaderc moved back to standard mirror on 3.51.0
+                "engine/src/flutter/third_party/shaderc": (
+                    "https://chromium.googlesource.com/external/"
+                    "github.com/google/shaderc@" + "7" * 40
+                ),
+            },
+        }
+        # Normalize glslang test url
+        deps["deps"][
+            "engine/src/flutter/third_party/vulkan-deps/glslang/src"
+        ] = (
+            "https://chromium.googlesource.com/external/github.com/"
+            "KhronosGroup/glslang@" + "8" * 40
+        )
+
+        with (
+            mock.patch.object(generator, "FLUTTER_VERSION", "3.51.0"),
+            mock.patch.object(generator, "DART_REVISION", dart_rev),
+            mock.patch.object(generator, "load_deps", return_value=deps),
+        ):
+            rendered = generator.render(Path("unused"))
+            self.assertIn("DEVTOOLS_SHARED_REV=", rendered)
+            self.assertIn('SHADERC_REV="' + "7" * 40 + '"', rendered)
+
+            # Now inject 3 simultaneous blockers: unmirrored repo,
+            # unknown exclusion, and wrong prebuilt dart-sdk pin.
+            deps["deps"]["engine/src/flutter/third_party/new_cipd"] = {
+                "dep_type": "cipd",
+                "packages": [{"package": "evil/pkg", "version": "version:1"}],
+            }
+            deps["deps"]["engine/src/flutter/third_party/unknown_git"] = (
+                "https://unknown.example.invalid/repo@" + "9" * 40
+            )
+            deps["deps"]["engine/src/flutter/prebuilts/linux-x64/dart-sdk"][
+                "packages"
+            ][0]["version"] = "git_revision:" + "0" * 40
+
+            with self.assertRaises(ValueError) as ctx:
+                generator.render(Path("unused"))
+            msg = str(ctx.exception)
+            self.assertIn("3 DEPS generation blocker(s):", msg)
+            self.assertIn("new_cipd", msg)
+            self.assertIn("no stable archive mirror", msg)
+            self.assertIn("linux-x64/dart-sdk", msg)
 
 
 if __name__ == "__main__":

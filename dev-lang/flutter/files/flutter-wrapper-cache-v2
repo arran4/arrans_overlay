@@ -1,0 +1,109 @@
+#!/bin/sh
+set -eu
+
+flutter_root=/opt/flutter
+
+if [ -z "${FLUTTER_CACHE_DIR:-}" ] || [ -z "${PUB_CACHE:-}" ]; then
+	if [ -n "${XDG_CACHE_HOME:-}" ]; then
+		cache_home=${XDG_CACHE_HOME}
+	elif [ -n "${HOME:-}" ]; then
+		cache_home=${HOME}/.cache
+	else
+		echo "flutter: XDG_CACHE_HOME or HOME must be set when cache paths are not explicit" >&2
+		exit 1
+	fi
+fi
+
+if [ -z "${FLUTTER_CACHE_DIR:-}" ]; then
+	FLUTTER_CACHE_DIR="${cache_home}/flutter/source/@PVR@/bin-cache"
+	export FLUTTER_CACHE_DIR
+fi
+
+if [ -z "${PUB_CACHE:-}" ]; then
+	PUB_CACHE="${cache_home}/flutter/pub-cache"
+	export PUB_CACHE
+fi
+
+# Stage permissions on package-owned copies only. Never recursively chmod an
+# explicit FLUTTER_CACHE_DIR or overlay a different SDK on an existing one.
+seed_sdk_cache() (
+	source_dir=$1
+	destination_dir=$2
+	identity='source:@PVR@'
+	stamp="${destination_dir}/.gentoo-sdk-identity"
+
+	mkdir -p "${destination_dir}"
+	exec 9>"${destination_dir}/.gentoo-seed.lock"
+	flock 9
+	if [ -f "${stamp}" ] && [ "$(cat "${stamp}")" = "${identity}" ]; then
+		exit 0
+	fi
+	if [ -e "${stamp}" ] || [ -L "${stamp}" ] ||
+		[ -e "${destination_dir}/.gentoo-flutter-seed-version" ]; then
+		echo "flutter: cache ${destination_dir} is for another SDK or a legacy wrapper; choose a fresh FLUTTER_CACHE_DIR or unset it" >&2
+		exit 1
+	fi
+
+	staged=$(mktemp -d "${destination_dir}/.gentoo-sdk-stage.XXXXXXXX")
+	trap 'rm -rf -- "${staged}"' EXIT
+	cp -a --reflink=auto --no-preserve=ownership "${source_dir}/." "${staged}/"
+	chmod -R u+rwX "${staged}"
+	for entry in "${staged}"/* "${staged}"/.[!.]* "${staged}"/..?*; do
+		[ -e "${entry}" ] || [ -L "${entry}" ] || continue
+		name=${entry##*/}
+		if [ -e "${destination_dir}/${name}" ] || [ -L "${destination_dir}/${name}" ]; then
+			echo "flutter: cache ${destination_dir} already contains ${name}; choose a fresh FLUTTER_CACHE_DIR or unset it" >&2
+			exit 1
+		fi
+	done
+	for entry in "${staged}"/* "${staged}"/.[!.]* "${staged}"/..?*; do
+		[ -e "${entry}" ] || [ -L "${entry}" ] || continue
+		mv -T -- "${entry}" "${destination_dir}/${entry##*/}"
+	done
+	printf '%s\n' "${identity}" > "${stamp}"
+)
+
+seed_dir() {
+	source_dir=$1
+	destination_dir=$2
+	stamp_name=$3
+
+	mkdir -p "${destination_dir}"
+
+	# Multiple Flutter processes can be started together by IDEs. Serialize the
+	# initial copy so none of them sees a half-populated Dart/artifact cache.
+	exec 9>"${destination_dir}/.gentoo-seed.lock"
+	flock 9
+
+	if [ ! -f "${destination_dir}/${stamp_name}" ] || \
+		[ "$(cat "${destination_dir}/${stamp_name}" 2>/dev/null || true)" != "@PVR@" ]; then
+		# Keep caller files, ownership and modes intact. Only adjust the
+		# modes of copies of the package's legacy, expanded Pub seed.
+		(
+			staged=$(mktemp -d "${destination_dir}/.gentoo-pub-stage.XXXXXXXX") || exit 1
+			trap 'rm -rf -- "${staged}"' EXIT
+			cp -a --reflink=auto --no-preserve=ownership "${source_dir}/." "${staged}/" &&
+				chmod -R u+rwX "${staged}" &&
+				cp -Rn -- "${staged}/." "${destination_dir}/"
+		) || exit 1
+		printf '%s\n' '@PVR@' > "${destination_dir}/${stamp_name}"
+	fi
+
+	flock -u 9
+	exec 9>&-
+}
+
+# The package-managed Flutter SDK provides a deterministic cache layout with
+# symlinks to system Dart and Engine artifacts. Treat /opt/flutter/bin/cache as
+# an immutable seed and give every user a writable cache of their own.
+seed_sdk_cache "${flutter_root}/bin/cache" "${FLUTTER_CACHE_DIR}"
+
+# Preloaded pub packages for flutter_tools are preserved in .pub-cache.
+# Seed the user's PUB_CACHE on first run so offline tooling commands succeed.
+if [ -d "${flutter_root}/.pub-cache" ]; then
+	seed_dir "${flutter_root}/.pub-cache" "${PUB_CACHE}" .gentoo-flutter-pub-seed-version
+else
+	mkdir -p "${PUB_CACHE}"
+fi
+
+exec "${flutter_root}/bin/flutter" "$@"
