@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 54284376cdb9253fe3861558011838230b7bc182
+#   commit: f7ec6ab43685d6d66d1aca1b6574985f4286452f
 #   workflow: .github/workflows/app-admin-ejson-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -15,6 +15,7 @@ SRC_URI+="https://github.com/Shopify/ejson/releases/download/v1.7.2/ejson_1.7.2_
 SRC_URI+=" -> ${P}-ejson_${PV}_linux_amd64.tar.gz  )   arm64? (   "
 SRC_URI+="https://github.com/Shopify/ejson/releases/download/v1.7.2/ejson_1.7.2_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-ejson_${PV}_linux_arm64.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="MIT License"
 SLOT="0"
