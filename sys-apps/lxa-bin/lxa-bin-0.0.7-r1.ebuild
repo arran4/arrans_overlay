@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 0427c81630df5d2de6afdb6e2c2312b6b48706bd
+#   commit: 97f3f8958a87630c95c11c3d07df6a79cf2f7d08
 #   workflow: .github/workflows/sys-apps-lxa-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -15,6 +15,7 @@ SRC_URI+="https://github.com/arran4/lxa/releases/download/v0.0.7/lxa_0.0.7_linux
 SRC_URI+=" -> ${P}-lxa_${PV}_linux_amd64.tar.gz  )   arm64? (   "
 SRC_URI+="https://github.com/arran4/lxa/releases/download/v0.0.7/lxa_0.0.7_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-lxa_${PV}_linux_arm64.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="MIT"
 SLOT="0"
