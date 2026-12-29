@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 860539d9466c895864f3a4827cdf572f8c318551
+#   commit: 75ac8c69efb19ff406869b307079ec621d5e89df
 #   workflow: .github/workflows/app-misc-superfile-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -14,6 +14,7 @@ SRC_URI+="https://github.com/yorukot/superfile/releases/download/v1.6.1/superfil
 SRC_URI+=" -> ${P}-superfile-linux-v1.6.1-amd64.tar.gz  )   arm64? (   "
 SRC_URI+="https://github.com/yorukot/superfile/releases/download/v1.6.1/superfile-linux-v1.6.1-arm64.tar.gz "
 SRC_URI+=" -> ${P}-superfile-linux-v1.6.1-arm64.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="MIT"
 SLOT="0"
