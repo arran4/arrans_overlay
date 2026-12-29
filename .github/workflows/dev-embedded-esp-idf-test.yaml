@@ -25,6 +25,7 @@ on:
       - 'dev-python/esp-idf-panic-decoder/**'
       - 'dev-python/idf-component-manager/**'
       - 'dev-python/esp-pylib/**'
+      - 'dev-python/pygdbmi/**'
       - 'dev-python/textual/**'
       - 'dev-python/reedsolo/**'
       - '.github/workflows/dev-embedded-esp-idf-test.yaml'
@@ -46,6 +47,7 @@ on:
       - 'dev-python/esp-idf-panic-decoder/**'
       - 'dev-python/idf-component-manager/**'
       - 'dev-python/esp-pylib/**'
+      - 'dev-python/pygdbmi/**'
       - 'dev-python/textual/**'
       - 'dev-python/reedsolo/**'
       - '.github/workflows/dev-embedded-esp-idf-test.yaml'
@@ -93,9 +95,16 @@ jobs:
             # 11a: Original python-single-r1 invalid atom resolution check
             ACCEPT_KEYWORDS="~amd64" emerge --pretend --verbose =dev-embedded/esp-idf-6.0.2-r3
 
+            # Use the Python target of the stage profile; forcing an older target conflicts
+            # with the installed stage packages.
+            ACCEPT_KEYWORDS="~amd64" emerge --pretend --verbose =dev-python/esp-coredump-1.16.0-r2
+
             # 11b: esp-coredump independent install and import check
             ACCEPT_KEYWORDS="~amd64" emerge --verbose --oneshot =dev-python/esp-coredump-1.16.0-r2
             python3 -c "import esp_coredump; print(\"esp_coredump import OK\")"
+            # Prove Portage installed the maintained same-atom provider and exercise its real GDB transport.
+            [[ "$(cat /var/db/pkg/dev-python/pygdbmi-*/repository)" == gentoo ]]
+            python3 -c "from pygdbmi.gdbcontroller import GdbController; gdb=GdbController(); responses=gdb.write(\"-gdb-version\", timeout_sec=5); gdb.exit(); assert any(r.get(\"message\")==\"done\" for r in responses), responses; print(\"Gentoo pygdbmi GDB-MI OK\")"
 
             # 11c: freertos-gdb independent install and import check
             ACCEPT_KEYWORDS="~amd64" emerge --verbose --oneshot =dev-python/freertos-gdb-1.0.4-r2
