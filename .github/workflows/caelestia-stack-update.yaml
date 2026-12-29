@@ -19,7 +19,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Preserve current updater helpers
+        run: cp .github/scripts/{verify_caelestia_patches,caelestia_pr_body}.py "$RUNNER_TEMP/"
 
       # Reuse the persistent update branch as the source of truth. A scheduled
       # update must never regenerate it from main and discard reviewed commits.
@@ -35,7 +40,14 @@ jobs:
           if git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" >/dev/null; then
             git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
             git switch --create "$BRANCH" "origin/$BRANCH"
-            OPEN_PR=$(gh pr list --state open --head "$BRANCH" --base main --json number --jq '.[0].number // empty')
+            PR=$(gh pr list --state open --head "$BRANCH" --base main --json number,isDraft --jq '.[0] // {}')
+            OPEN_PR=$(jq -r '.number // empty' <<< "$PR")
+            if [[ $(jq -r '.isDraft // false' <<< "$PR") == true ]]; then
+              echo "::notice::Caelestia PR #$OPEN_PR is on hold (draft); preserving its reviewed candidate unchanged."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "pr=$OPEN_PR" >> "$GITHUB_OUTPUT"
             if [ -z "$OPEN_PR" ]; then
               if git merge-base --is-ancestor HEAD origin/main; then
                 git merge --ff-only origin/main
@@ -110,6 +122,9 @@ jobs:
           echo "current_cli=$CURRENT_CLI" >> "$GITHUB_OUTPUT"
           echo "current_m3shapes_pin=$CURRENT_M3SHAPES_PIN" >> "$GITHUB_OUTPUT"
 
+          QS_PIN=$(jq -er '.nodes[.root].inputs.quickshell as $node | .nodes[$node].locked.rev | select(type == "string" and test("^[0-9a-f]{40}$"))' <<< "$FLAKE_LOCK")
+          echo "quickshell_pin=$QS_PIN" >> "$GITHUB_OUTPUT"
+
       - name: Check if Update Needed
         if: steps.branch.outputs.skip != 'true'
         id: update_needed
@@ -146,6 +161,19 @@ jobs:
           M3SHAPES_PIN="${{ steps.versions.outputs.m3shapes_pin }}"
           CURRENT_M3SHAPES_PIN="${{ steps.versions.outputs.current_m3shapes_pin }}"
 
+          # Applying every inherited patch in order against the Manifest-verified
+          # exact archive catches incompatible changes before pushing.
+          verify_candidate() {
+            local url="$1" ebuild="$2" archive
+            archive=$(mktemp)
+            if ! curl --fail --silent --show-error --location --retry 3 "$url" -o "$archive" ||
+               ! python3 "$RUNNER_TEMP/verify_caelestia_patches.py" "$ebuild" "$archive"; then
+              rm -f "$archive"
+              return 1
+            fi
+            rm -f "$archive"
+          }
+
           # Handle M3Shapes if the pin changed
           if [ -n "$M3SHAPES_PIN" ] && [ "$M3SHAPES_PIN" != "null" ] && [ "$M3SHAPES_PIN" != "$CURRENT_M3SHAPES_PIN" ]; then
             M3SHAPES_LATEST_EBUILD=$(find dev-qt/m3shapes -maxdepth 1 -name "m3shapes-*.ebuild" | sort -V | tail -n 1)
@@ -179,6 +207,7 @@ jobs:
             fi
             cp "$CURRENT_SHELL_EBUILD" "$NEW_SHELL_EBUILD"
             g2 manifest upsert-from-url "https://github.com/caelestia-dots/shell/archive/refs/tags/v${SHELL_VER}.tar.gz" "caelestia-shell-${SHELL_VER}.tar.gz" gui-apps/caelestia-shell/Manifest
+            verify_candidate "https://github.com/caelestia-dots/shell/archive/refs/tags/v${SHELL_VER}.tar.gz" "$NEW_SHELL_EBUILD"
 
             # Do not copy md5-dict to md5-cache: this previously introduced
             # invalid multiline BDEPEND/DEPEND/RDEPEND and failed g2 lint.
@@ -195,14 +224,52 @@ jobs:
             fi
             cp "$CURRENT_CLI_EBUILD" "$NEW_CLI_EBUILD"
             g2 manifest upsert-from-url "https://github.com/caelestia-dots/cli/archive/refs/tags/v${CLI_VER}.tar.gz" "caelestia-cli-${CLI_VER}.tar.gz" gui-apps/caelestia-cli/Manifest
+            verify_candidate "https://github.com/caelestia-dots/cli/archive/refs/tags/v${CLI_VER}.tar.gz" "$NEW_CLI_EBUILD"
           fi
 
-      # There is deliberately no force push or branch recreation: GitHub will
-      # reject a normal push if somebody changed the branch during this run.
+      # The normal GitHub Actions token can leave PR CI awaiting approval.
+      # Use the same explicitly configured App/PAT as other overlay updaters.
+      - name: Select publishing authentication
+        id: auth
+        if: steps.branch.outputs.skip != 'true' && steps.update_needed.outputs.needed == 'true'
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+          PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$APP_ID" && -n "$APP_PRIVATE_KEY" ]]; then
+            echo 'type=app' >> "$GITHUB_OUTPUT"
+          elif [[ -n "$PAT_TOKEN" ]]; then
+            echo 'type=pat' >> "$GITHUB_OUTPUT"
+          else
+            echo '::error::Configure the overlay GitHub App or PAT_TOKEN so generated PR CI can run normally.'
+            exit 1
+          fi
+
+      - name: Generate App Token
+        if: steps.auth.outputs.type == 'app'
+        id: app_token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # No force push or branch recreation. A normal push safely rejects
+      # intervening commits. Check the hold again immediately before publishing.
       - name: Commit and push update safely
         if: steps.branch.outputs.skip != 'true' && steps.update_needed.outputs.needed == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.auth.outputs.type == 'app' && steps.app_token.outputs.token || secrets.PAT_TOKEN }}
+          EXPECTED_PR: ${{ steps.branch.outputs.pr }}
+          SHELL_VER: ${{ steps.versions.outputs.shell }}
+          CLI_VER: ${{ steps.versions.outputs.cli }}
+          M3_PIN: ${{ steps.versions.outputs.m3shapes_pin }}
+          QS_PIN: ${{ steps.versions.outputs.quickshell_pin }}
         run: |
           set -euo pipefail
           BRANCH=update-caelestia-stack
@@ -212,25 +279,32 @@ jobs:
             exit 0
           fi
 
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Update Caelestia stack (Shell ${{ steps.versions.outputs.shell }}, CLI ${{ steps.versions.outputs.cli }})"
-          git push origin "HEAD:refs/heads/$BRANCH"
-
-          OPEN_PR=$(gh pr list --state open --head "$BRANCH" --base main --json number --jq '.[0].number // empty')
-          if [ -n "$OPEN_PR" ]; then
-            echo "::notice::Updated existing Caelestia PR #$OPEN_PR without rewriting branch history."
+          PR=$(gh pr list --state open --head "$BRANCH" --base main --json number,isDraft --jq '.[0] // {}')
+          OPEN_PR=$(jq -r '.number // empty' <<< "$PR")
+          if [[ $(jq -r '.isDraft // false' <<< "$PR") == true || "$OPEN_PR" != "$EXPECTED_PR" ]]; then
+            echo '::warning::PR state changed or maintainer placed it on hold; no candidate was published.'
             exit 0
           fi
 
-          cat > "$RUNNER_TEMP/caelestia-pr-body.md" <<'PR_BODY'
-          Updates Caelestia stack. See the generated ebuild and Manifest changes for the precise versions.
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update Caelestia stack (Shell $SHELL_VER, CLI $CLI_VER)"
+          HEAD_SHA=$(git rev-parse HEAD)
+          BODY="$RUNNER_TEMP/caelestia-pr-body.md"
+          OLD_BODY="$RUNNER_TEMP/caelestia-pr-old-body.md"
+          if [ -n "$OPEN_PR" ]; then
+            gh pr view "$OPEN_PR" --json body | jq -j .body > "$OLD_BODY"
+          else
+            : > "$OLD_BODY"
+          fi
+          python3 "$RUNNER_TEMP/caelestia_pr_body.py" "$OLD_BODY" "$HEAD_SHA" "$SHELL_VER" "$CLI_VER" "$M3_PIN" "$QS_PIN" > "$BODY"
 
-          This is an automated PR. Please review dependencies, patches, and QuickShell compatibility before merging.
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$BRANCH"
 
-          Steps to verify:
-          1. Check if new QuickShell minimum version is required.
-          2. Verify patches still apply.
-          3. Verify build manually.
-          PR_BODY
-          gh pr create --head "$BRANCH" --base main --title 'Update Caelestia stack' --body-file "$RUNNER_TEMP/caelestia-pr-body.md" --label 'automated pr'
+          if [ -n "$OPEN_PR" ]; then
+            gh pr edit "$OPEN_PR" --body-file "$BODY"
+            echo "::notice::Updated existing Caelestia PR #$OPEN_PR; native CI and maintainer review are still required."
+          else
+            gh pr create --head "$BRANCH" --base main --title 'Update Caelestia stack' --body-file "$BODY" --label 'automated pr'
+          fi
