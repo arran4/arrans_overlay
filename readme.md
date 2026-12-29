@@ -12,6 +12,16 @@ Issues will be read and considered.
 
 Note: Half of the ebuilds are generated using workflows, and half of those workflows are generated using: https://github.com/arran4/arrans_overlay_workflow_builder I have tried to annotate it where.
 
+## Regenerating package workflows
+
+Use the released workflow builder (v0.1.53 or newer) with the same invocation as the monthly refresh check:
+
+```sh
+overlay_workflow_builder_generator generate workflows -input-file current.config -output-dir output --upstream-only
+```
+
+Review the generated changes before copying them into `.github/workflows`. The option selects direct upstream downloads for builder-managed recipes. To retain normal Gentoo mirror behavior for a package, set `Feature Upstream Only => false` in `current.config`; explicit mirror sources and selective URI exceptions remain supported. Hand-maintained recipes and Pull Packager producer-owned recipes use their own source policies.
+
 ## How to use this overlay
 
 For automatic install, you must have [`app-eselect/eselect-repository`](https://packages.gentoo.org/packages/app-eselect/eselect-repository)

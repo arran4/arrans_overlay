@@ -118,7 +118,11 @@ class FlutterUpdaterTest(unittest.TestCase):
     @patch.object(updater, "close_superseding_releases")
     @patch.object(updater, "run_cmd")
     def test_pr_creation_success_and_failure_after_push(self, run, close):
-        run.side_effect = lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 0, "M x\n" if cmd[:3] == ["git", "status", "--porcelain"] else "")
+        run.side_effect = lambda cmd, **kwargs: subprocess.CompletedProcess(
+            cmd,
+            1 if cmd[:3] == ["gh", "pr", "checks"] else 0,
+            "M x\n" if cmd[:3] == ["git", "status", "--porcelain"] else "",
+        )
         updater.commit_and_push(
             "branch", "3.13.3", "3.14.0", "release-hash", "engine", "dart",
             "fonts", "gradle", "^3.11.0", False,
@@ -134,7 +138,8 @@ class FlutterUpdaterTest(unittest.TestCase):
         self.assertIn("Version-qualified non-patch FILESDIR carry-forward", body)
         self.assertIn("Inherited immutable patches", body)
         self.assertIn("flutter-engine-fix-r1.patch", body)
-        close.assert_called_once()
+        # Newly created PRs must wait until checks pass before closing older PRs.
+        close.assert_not_called()
         def fail(cmd, **kwargs):
             if cmd[:3] == ["git", "status", "--porcelain"]: return subprocess.CompletedProcess(cmd, 0, "M x\n")
             if cmd[:3] == ["gh", "pr", "create"]: raise subprocess.CalledProcessError(1, cmd)
@@ -201,6 +206,20 @@ class FlutterUpdaterTest(unittest.TestCase):
                 patch.object(updater, "check_superseding_release", return_value=False),
                 patch.object(updater, "dispatch_dart_prerequisite", return_value="dispatched 3.14.2") as disp,
                 patch.object(sys, "argv", ["updater", "--dry-run"]),
+            ):
+                with self.assertRaises(SystemExit):
+                    updater.main()
+            disp.assert_not_called()
+
+            with (
+                patch.object(updater, "REPO_ROOT", root),
+                patch.object(updater, "get_flutter_release", return_value=release),
+                patch.object(updater, "build_release_spec", return_value=spec),
+                patch.object(updater, "check_branch_exists", return_value=False),
+                patch.object(updater, "check_pr_exists", return_value=False),
+                patch.object(updater, "check_superseding_release", return_value=False),
+                patch.object(updater, "dispatch_dart_prerequisite", return_value="dispatched 3.14.2") as disp,
+                patch.object(sys, "argv", ["updater"]),
             ):
                 with self.assertRaises(SystemExit):
                     updater.main()

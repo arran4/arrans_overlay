@@ -25,6 +25,8 @@ EOF
 repo_root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 cache_root=${XDG_CACHE_HOME:-${HOME}/.cache}
 distfiles=${DART_SOURCE_DISTDIR:-${cache_root}/arrans-overlay/dart-distfiles}
+default_binpkgs=${cache_root}/arrans-overlay/binpkgs
+binpkgs=${DART_SOURCE_BINPKGS:-${PKGDIR:-${default_binpkgs}}}
 keep_containers=false
 
 while [[ $# -gt 0 ]]; do
@@ -32,6 +34,11 @@ while [[ $# -gt 0 ]]; do
 		--distfiles)
 			[[ $# -ge 2 ]] || { echo "--distfiles requires a directory" >&2; exit 2; }
 			distfiles=$2
+			shift 2
+			;;
+		--binpkgs)
+			[[ $# -ge 2 ]] || { echo "--binpkgs requires a directory" >&2; exit 2; }
+			binpkgs=$2
 			shift 2
 			;;
 		--keep-containers)
@@ -55,8 +62,9 @@ command -v docker >/dev/null || {
 	exit 1
 }
 
-mkdir -p "${distfiles}"
+mkdir -p "${distfiles}" "${binpkgs}"
 distfiles=$(cd "${distfiles}" && pwd -P)
+binpkgs=$(cd "${binpkgs}" && pwd -P)
 
 latest_source_ebuild=$(find "${repo_root}/dev-lang/dart" -maxdepth 1 -type f -name 'dart-*.ebuild' -printf '%f\n' | sort -V | tail -n1)
 if [[ -z ${latest_source_ebuild} ]]; then
@@ -134,6 +142,7 @@ docker run --detach \
 	--volumes-from "${portage_container}" \
 	--volume "${repo_root}:/var/db/repos/arrans-overlay:ro" \
 	--volume "${distfiles}:/var/cache/distfiles:rw" \
+	--volume "${binpkgs}:/var/cache/binpkgs:rw" \
 	gentoo/stage3:latest \
 	sleep infinity >/dev/null
 
@@ -147,7 +156,7 @@ virtual_atom=$4
 test_dart_virtual=$5
 resolved_source_pf=$6
 
-chmod 777 /var/cache/distfiles
+chmod 777 /var/cache/distfiles /var/cache/binpkgs
 mkdir -p /etc/portage/repos.conf
 printf '%s\n' \
 	'[gentoo]' \

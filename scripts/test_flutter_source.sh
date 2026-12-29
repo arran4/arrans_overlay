@@ -96,9 +96,8 @@ flutter_source_atom=${FLUTTER_SOURCE_ATOM:-=dev-lang/${default_flutter_pf}}
 engine_source_atom=${FLUTTER_ENGINE_SOURCE_ATOM:-=dev-libs/${default_engine_pf}}
 flutter_virtual_atom=${FLUTTER_VIRTUAL_ATOM:-=virtual/${default_virtual_pf}}
 flutter_bin_atom=${FLUTTER_BIN_ATOM:-=dev-lang/${default_bin_pf}}
-# Use the newest satisfiable provider rather than a virtual for an ebuild
-# that scheduled deduplication is deliberately allowed to remove.
-dart_virtual_atom=${DART_VIRTUAL_ATOM:-virtual/dart}
+# By default let the Engine and Flutter dependencies resolve a compatible host SDK.
+dart_virtual_atom=${DART_VIRTUAL_ATOM:-}
 
 flutter_source_pf=${flutter_source_atom#=dev-lang/}
 flutter_source_prefix=${flutter_source_pf%\*}
@@ -111,9 +110,8 @@ flutter_source_pf=$(basename "${flutter_ebuild_path}" .ebuild)
 flutter_source_pvr=${flutter_source_pf#flutter-}
 flutter_version=${flutter_source_pvr%-r[0-9]*}
 expected_dart_version=$(sed -n 's/^FLUTTER_DART_SDK_VERSION="\([^"]*\)"/\1/p' "${flutter_ebuild_path}" | head -n1)
-if [[ -z ${DART_VIRTUAL_ATOM:-} && -n ${expected_dart_version} ]]; then
-	dart_virtual_atom="=virtual/dart-${expected_dart_version}*"
-fi
+dart_upper_bound=$(sed -nE 's/^[[:space:]]*<virtual\/dart-([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "${flutter_ebuild_path}" | head -n1)
+[[ -n ${expected_dart_version} && -n ${dart_upper_bound} ]]
 
 flutter_virtual_pf=${flutter_virtual_atom#=virtual/}
 flutter_virtual_prefix=${flutter_virtual_pf%\*}
@@ -235,7 +233,7 @@ printf '%s\n' \
 	"${flutter_virtual_atom} ~amd64" \
 	"${flutter_bin_atom} ~amd64" \
 	"${engine_source_atom} ~amd64" \
-	"${dart_virtual_atom} ~amd64" \
+	"virtual/dart ~amd64" \
 	> /etc/portage/package.accept_keywords/flutter-source-test
 
 # GCC with C++ support from binhost
@@ -255,7 +253,7 @@ emerge -v --usepkg --getbinpkg \
 
 # Ensure Dart and Flutter Engine dependencies are emerged (using binpkg cache if present)
 emerge -v --usepkg --getbinpkg --binpkg-changed-deps=y \
-	"${dart_virtual_atom}" \
+	${dart_virtual_atom:+"${dart_virtual_atom}"} \
 	"${engine_source_atom}"
 
 # Ensure all dependencies for source flutter are emerged online
@@ -349,8 +347,10 @@ docker exec \
 	--env XDG_CACHE_HOME=/home/fluttertest/.cache \
 	--env CI=true \
 	--env EXPECTED_FLUTTER_VERSION="${flutter_version}" \
+	--env EXPECTED_FLUTTER_PVR="${flutter_source_pvr}" \
 	--env EXPECTED_ENGINE_REV="${expected_engine_rev}" \
 	--env EXPECTED_DART_VERSION="${expected_dart_version}" \
+	--env DART_UPPER_BOUND="${dart_upper_bound}" \
 	--workdir /home/fluttertest \
 	"${gentoo_container}" \
 	bash -euxo pipefail <<'SMOKE'
@@ -360,33 +360,56 @@ echo "${version_out}"
 echo "${version_out}" | grep -Fq "Flutter ${EXPECTED_FLUTTER_VERSION}"
 echo "${version_out}" | grep -Fq "Engine • hash ${EXPECTED_ENGINE_REV}"
 echo "${version_out}" | grep -q "Dart "
-if [[ -n ${EXPECTED_DART_VERSION} ]]; then
-	echo "${version_out}" | grep -Fq "Dart ${EXPECTED_DART_VERSION}"
-	/opt/bin/dart --version 2>&1 | grep -Fq "Dart SDK version: ${EXPECTED_DART_VERSION} "
-fi
+echo "${version_out}" | grep -Fq "Dart ${EXPECTED_DART_VERSION}"
+# The packaged Flutter metadata describes the pinned Engine SDK. The host
+# Dart executable can be a compatible patch release selected by Portage.
+host_dart_output=$(/opt/bin/dart --version 2>&1)
+echo "${host_dart_output}"
+[[ ${host_dart_output} =~ ^Dart\ SDK\ version:\ ([0-9]+\.[0-9]+\.[0-9]+)\  ]]
+host_dart_version=${BASH_REMATCH[1]}
+[[ $(printf '%s\n' "${EXPECTED_DART_VERSION}" "${host_dart_version}" | sort -V | head -n1) == "${EXPECTED_DART_VERSION}" ]]
+[[ ${host_dart_version} != "${DART_UPPER_BOUND}" && $(printf '%s\n' "${host_dart_version}" "${DART_UPPER_BOUND}" | sort -V | head -n1) == "${host_dart_version}" ]]
 
 # 2. flutter doctor checks
 flutter doctor --suppress-analytics
 
-# 3. Verify user cache layout and symlink preserving
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/dart-sdk"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/artifacts/engine/linux-x64"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/artifacts/engine/linux-x64-profile"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/artifacts/engine/linux-x64-release"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/artifacts/engine/common/flutter_patched_sdk"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/artifacts/engine/common/flutter_patched_sdk_product"
-test -L "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/pkg/sky_engine"
-test -w "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache"
+# 3. Verify provider-specific user cache layout and symlink preserving
+sdk_cache="${XDG_CACHE_HOME}/flutter/source/${EXPECTED_FLUTTER_PVR}/bin-cache"
+test -L "${sdk_cache}/dart-sdk"
+test -L "${sdk_cache}/artifacts/engine/linux-x64"
+test -L "${sdk_cache}/artifacts/engine/linux-x64-profile"
+test -L "${sdk_cache}/artifacts/engine/linux-x64-release"
+test -L "${sdk_cache}/artifacts/engine/common/flutter_patched_sdk"
+test -L "${sdk_cache}/artifacts/engine/common/flutter_patched_sdk_product"
+test -L "${sdk_cache}/pkg/sky_engine"
+test -w "${sdk_cache}"
 test ! -w /opt/flutter
 
 # Verify stamps
-test "$(cat "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/.gentoo-flutter-seed-version")" = "${EXPECTED_FLUTTER_VERSION}"
-test "$(cat "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-seed-version")" = "${EXPECTED_FLUTTER_VERSION}"
+test "$(cat "${sdk_cache}/.gentoo-sdk-identity")" = "source:${EXPECTED_FLUTTER_PVR}"
+test "$(cat "${XDG_CACHE_HOME}/flutter/pub-cache/.gentoo-flutter-pub-seed-version")" = "${EXPECTED_FLUTTER_PVR}"
 
-# 4. Cache refresh on stale stamp
-echo "stale" > "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/.gentoo-flutter-seed-version"
+# 4. Foreign SDK identity refuses reuse without replacing existing data.
+before=$(sha256sum "${sdk_cache}/flutter_tools.snapshot")
+printf '%s\n' "binary:${EXPECTED_FLUTTER_PVR}" > "${sdk_cache}/.gentoo-sdk-identity"
+if flutter --version > /tmp/flutter-foreign-cache.log 2>&1; then
+	echo "foreign SDK cache was accepted" >&2
+	exit 1
+fi
+grep -F "choose a fresh FLUTTER_CACHE_DIR" /tmp/flutter-foreign-cache.log
+test "$(sha256sum "${sdk_cache}/flutter_tools.snapshot")" = "${before}"
+test "$(cat "${sdk_cache}/.gentoo-sdk-identity")" = "binary:${EXPECTED_FLUTTER_PVR}"
+printf '%s\n' "source:${EXPECTED_FLUTTER_PVR}" > "${sdk_cache}/.gentoo-sdk-identity"
 flutter --version
-test "$(cat "${XDG_CACHE_HOME}/flutter/${EXPECTED_FLUTTER_VERSION}/bin-cache/.gentoo-flutter-seed-version")" = "${EXPECTED_FLUTTER_VERSION}"
+# A caller's already populated Pub directory is not reseeded destructively.
+explicit_pub="${HOME}/custom-pub"
+mkdir -p "${explicit_pub}"
+printf '%s\n' "caller data" > "${explicit_pub}/canary"
+chmod 400 "${explicit_pub}/canary"
+PUB_CACHE="${explicit_pub}" FLUTTER_CACHE_DIR="${HOME}/custom-sdk" flutter --version
+test "$(cat "${explicit_pub}/canary")" = "caller data"
+test "$(stat -c %a "${explicit_pub}/canary")" = 400
+test "$(cat "${HOME}/custom-sdk/.gentoo-sdk-identity")" = "source:${EXPECTED_FLUTTER_PVR}"
 
 # 5. Offline sample app create and build
 flutter create --offline --empty --platforms=linux app

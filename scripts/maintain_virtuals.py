@@ -98,9 +98,12 @@ def ensure_virtual(root: Path, package: str, version: str):
     directory = root / "virtual" / package
     directory.mkdir(parents=True, exist_ok=True)
     existing = matching_ebuilds(root, f"virtual/{package}", version)
-    if existing and any(path.read_text() == expected for path in existing):
+    latest = max(existing, key=lambda p: parsed_version(p.name, package)[1], default=None)
+    # Reusing an older identical recipe would downgrade the published
+    # revision when the provider set reverts to a previous configuration.
+    if latest is not None and latest.read_text() == expected:
         return None
-    revision = max((parsed_version(p.name, package)[1] for p in existing), default=-1) + 1
+    revision = parsed_version(latest.name, package)[1] + 1 if latest else 0
     suffix = "" if revision == 0 else f"-r{revision}"
     path = directory / f"{package}-{version}{suffix}.ebuild"
     if path.exists():
@@ -216,12 +219,11 @@ def cleanup(root: Path):
             # A source-only or binary-only surviving version must not keep an
             # obsolete alternative in the active virtual revision.
             ensure_virtual(root, package, version)
-            expected = virtual_content(root, package, version)
-            obsolete = [
-                path for path in matching_ebuilds(
-                    root, f"virtual/{package}", version
-                ) if path.read_text() != expected
-            ]
+            paths = matching_ebuilds(root, f"virtual/{package}", version)
+            latest = max(paths, key=lambda p: parsed_version(p.name, package)[1])
+            # Drop all older revisions, even when their bytes equal the
+            # newest one. The snapshot restore can reintroduce duplicates.
+            obsolete = [path for path in paths if path != latest]
             if obsolete:
                 consumers = pinned_virtual_consumers(root, package, version)
                 if consumers:
@@ -239,12 +241,53 @@ def cleanup(root: Path):
                 raise ValueError(f"unsatisfied virtual left behind: {path}")
 
 
+
+def check(root: Path, snapshot: Path | None = None):
+    """Verify the actual candidate without mutating it, prior to publication."""
+    for package in PROVIDERS:
+        directory = root / "virtual" / package
+        providers = set(all_versions(root, package))
+        if not providers:
+            raise ValueError(f"no viable providers for virtual/{package}")
+        actual = {}
+        for path in directory.glob("*.ebuild"):
+            parsed = parsed_version(path.name, package)
+            if not parsed:
+                raise ValueError(f"unrecognised virtual ebuild: {path}")
+            version, revision = parsed
+            if version not in providers:
+                raise ValueError(f"unsatisfied virtual: {path}")
+            if version in actual:
+                raise ValueError(f"duplicate virtual revisions for {package}-{version}")
+            if path.read_text() != virtual_content(root, package, version):
+                raise ValueError(f"stale provider metadata in {path}")
+            actual[version] = revision
+            if snapshot is not None:
+                previous = snapshot / package
+                if not previous.is_dir():
+                    raise ValueError(f"missing virtual snapshot: {previous}")
+                revisions = [
+                    old_parsed[1] for old in previous.glob("*.ebuild")
+                    if (old_parsed := parsed_version(old.name, package))
+                    and old_parsed[0] == version
+                ]
+                old = previous / path.name
+                if old.exists() and old.read_bytes() != path.read_bytes():
+                    raise ValueError(f"in-place virtual revision change: {path}")
+                if revisions and revision < max(revisions):
+                    raise ValueError(f"virtual revision regressed: {path}")
+        missing = providers - actual.keys()
+        if missing:
+            raise ValueError(f"missing exact-version virtual/{package}: {sorted(missing)}")
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("ensure", "prepare", "cleanup"))
+    parser.add_argument("action", choices=("ensure", "prepare", "cleanup", "check"))
     parser.add_argument("root", type=Path)
     parser.add_argument("package", nargs="?")
     parser.add_argument("version", nargs="?")
+    parser.add_argument("--snapshot", type=Path)
     args = parser.parse_args()
     try:
         if args.action == "ensure":
@@ -253,8 +296,10 @@ def main():
             ensure_virtual(args.root, args.package, args.version)
         elif args.action == "prepare":
             prepare(args.root)
-        else:
+        elif args.action == "cleanup":
             cleanup(args.root)
+        else:
+            check(args.root, args.snapshot)
     except ValueError as error:
         print(f"virtual reconciliation refused: {error}", file=sys.stderr)
         return 1

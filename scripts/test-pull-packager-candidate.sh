@@ -1,94 +1,166 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-candidate=$(realpath "${1:?candidate directory required}")
-shift
+# The independent verifier runs only inside the disposable stage3.
+if [[ "${2:-}" == --verify-native-cache ]]; then
+  overlay=$(realpath "${1:?overlay directory required}")
+  atom=${3:?exact package atom required}
+  [[ "$atom" =~ ^=([A-Za-z0-9][A-Za-z0-9_.+-]*)/([A-Za-z0-9][A-Za-z0-9_.+-]*)$ ]]
+  category=${BASH_REMATCH[1]}
+  pf=${BASH_REMATCH[2]}
+  shopt -s nullglob
+  recipes=("$overlay/$category"/*/"$pf.ebuild")
+  [[ ${#recipes[@]} == 1 && -f "${recipes[0]}" && ! -L "${recipes[0]}" ]]
+  package=${recipes[0]%/*}
+  package=${package##*/}
+  [[ "$pf" == "$package-"* ]]
+  expected="$overlay/metadata/md5-cache/$category/$pf"
+  [[ -f "$expected" && ! -L "$expected" ]]
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  chmod 0755 "$tmp"
+  repo="$tmp/repo"
+  mkdir -p "$repo/metadata" "$repo/$category/$package"
+  cp -- "$overlay/metadata/layout.conf" "$repo/metadata/"
+  cp -a -- "$overlay/profiles" "$repo/profiles"
+  if [[ -d "$overlay/eclass" ]]; then cp -a -- "$overlay/eclass" "$repo/eclass"; fi
+  cp -- "${recipes[0]}" "$repo/$category/$package/"
+  name=$(cat "$repo/profiles/repo_name")
+  [[ "$name" == arrans-overlay ]]
+  # Only this exact PVR exists in the scratch repository. egencache's
+  # package filter is CP, not CPV; no other revisions can be generated.
+  master_root=$(realpath "${4:-/var/db/repos}")
+  [[ "$master_root" != *$'\n'* && "$master_root" != *$'\r'* ]]
+  for master in gentoo guru hyproverlay; do
+    [[ "$(cat "$master_root/$master/profiles/repo_name")" == "$master" ]]
+  done
+  repos=$(printf '%s\n' \
+    '[DEFAULT]' 'main-repo = gentoo' \
+    '[gentoo]' "location = $master_root/gentoo" 'auto-sync = no' \
+    '[guru]' "location = $master_root/guru" 'auto-sync = no' \
+    '[hyproverlay]' "location = $master_root/hyproverlay" 'auto-sync = no' \
+    "[$name]" "location = $repo" 'masters = gentoo guru hyproverlay' 'auto-sync = no')
+  portage_config=()
+  if [[ -n "${PORTAGE_CONFIGROOT:-}" ]]; then portage_config=(--config-root "$PORTAGE_CONFIGROOT"); fi
+  egencache "${portage_config[@]}" --repositories-configuration "$repos" --repo "$name" --update "$category/$package"
+  cmp -- "$expected" "$repo/metadata/md5-cache/$category/$pf"
+  exit 0
+fi
+
+[[ ! -L "${1:?candidate directory required}" ]]
+candidate=$(realpath "$1")
+mode=${2:-verify}
+require_cache=${3:-false}
+[[ "$mode" == verify || "$mode" == --apply-only ]]
+[[ "$require_cache" == true || "$require_cache" == false ]]
 overlay=$(git rev-parse --show-toplevel)
 [[ -d "$candidate" && "$candidate" != "$overlay" ]]
-[[ -z "$(find "$candidate" -type l -print -quit)" ]]
-scratch=$(mktemp -d)
-master=
-trap 'if [[ -n "$master" ]]; then docker rm -v "$master" >/dev/null; fi; rm -rf "$scratch"' EXIT
+unexpected=$(find "$candidate" ! -type f ! -type d -print -quit)
+[[ -z "$unexpected" ]] || { echo "Candidate contains a nonregular path: $unexpected" >&2; exit 1; }
+cd "$overlay"
+if [[ "$require_cache" == true ]]; then
+  awk '/^[[:space:]]*cache-formats[[:space:]]*=/ {
+    sub(/^[^=]*=/,""); for (i=1;i<=NF;i++) if ($i=="md5-dict") found=1; exit
+  } END { exit !found }' metadata/layout.conf
+fi
 
-for package in "$@"; do
-  [[ "$package" =~ ^[a-z0-9-]+/[a-z0-9-]+$ ]]
-done
-find "$candidate" -type f -print0 > "$scratch/candidate-files"
-while IFS= read -r -d '' file; do
-  permitted=false
-  for package in "$@"; do
-    if [[ "$file" == "$candidate/$package/"* ]]; then
-      permitted=true
-      break
-    fi
+# Validate all changed paths before copying any files into this read-only job's checkout.
+reject() { echo "Disallowed Gentoo candidate change: $1" >&2; exit 1; }
+files=$(mktemp)
+trap 'rm -f "$files"' EXIT
+find "$candidate" -type f -print0 > "$files"
+declare -A packages
+declare -A package_updates
+updates=()
+check_ancestors() {
+  local check=$1
+  while [[ "$check" != . ]]; do
+    [[ ! -L "$check" ]] || reject "$1"
+    check=$(dirname -- "$check")
   done
-  if [[ "$permitted" != true ]]; then
-    printf 'File outside the receiver allowlist: %s\n' "${file#"$candidate/"}" >&2
-    exit 1
-  fi
-done < "$scratch/candidate-files"
-
-# Check the intended packages only. The checkout belongs to the read-only
-# verification job, which may install the staged files into this checkout.
-for package in "$@"; do
-  if [[ ! -d "$candidate/$package" ]]; then continue; fi
-  name=${package##*/}
-  ebuilds=()
-  for ebuild in "$candidate/$package/$name-"*.ebuild; do
-    [[ -f "$ebuild" ]]
-    if [[ ! -e "$overlay/$package/${ebuild##*/}" ]]; then
-      ebuilds+=("$ebuild")
-    fi
-  done
-  if [[ "${#ebuilds[@]}" == 0 ]]; then
-    # A manifest-only update still needs native verification.
-    ebuilds=("$candidate/$package/$name-"*.ebuild)
-  fi
-  for ebuild in "${ebuilds[@]}"; do
-    filename=${ebuild##*/}
-    printf '=%s/%s::arrans-overlay\n' "${package%/*}" "${filename%.ebuild}" >> "$scratch/atoms"
-  done
-  printf '%s ~amd64\n' "$package" >> "$scratch/keywords"
-  mkdir -p "$overlay/$package"
-  cp -a "$candidate/$package/." "$overlay/$package/"
-done
-test -s "$scratch/atoms"
-
-clone_master() {
-  local name=$1 url=$2 sha=$3
-  git init -q "$scratch/$name"
-  git -C "$scratch/$name" fetch -q --depth 1 "$url" "$sha"
-  git -C "$scratch/$name" checkout -q --detach FETCH_HEAD
 }
-clone_master guru https://github.com/gentoo-mirror/guru.git c8e33d15c11f14526a143033e6e2c4a5655ff876
-clone_master hyproverlay https://codeberg.org/hyproverlay/hyproverlay.git 8ee5f528b5448363adf3c517c83da6a6c91245df
-portage=gentoo/portage@sha256:ba123797c5c0f8b5c3de0af4cddbaf5878e9d277161dbdb45e740c7d449f7058
-stage=gentoo/stage3@sha256:b49a69efcf22e141a2cc5e6a08fe75d651463d8ecec0ec055c2da4b97056ec89
-master=$(docker create -v /var/db/repos/gentoo "$portage" /bin/true)
-docker run --rm -i --volumes-from "${master}:ro" \
-  --mount "type=bind,src=$overlay,dst=/var/db/repos/arrans-overlay,readonly" \
-  --mount "type=bind,src=$scratch/guru,dst=/var/db/repos/guru,readonly" \
-  --mount "type=bind,src=$scratch/hyproverlay,dst=/var/db/repos/hyproverlay,readonly" \
-  --mount "type=bind,src=$scratch/atoms,dst=/tmp/receiver-atoms,readonly" \
-  --mount "type=bind,src=$scratch/keywords,dst=/tmp/receiver-keywords,readonly" \
-  "$stage" bash -eu <<'PORTAGE'
-mkdir -p /etc/portage/repos.conf
-for repository in gentoo guru hyproverlay arrans-overlay; do
-  printf '[%s]\nlocation = /var/db/repos/%s\nauto-sync = no\n' "$repository" "$repository" > "/etc/portage/repos.conf/$repository.conf"
+# Cache evidence must refer to an exact staged recipe and its package Manifest,
+# even when repairing the cache of an unchanged recipe.
+cache_recipe() {
+  local category=$1 pf=$2 path package
+  local -a recipes
+  shopt -s nullglob
+  recipes=("$candidate/$category"/*/"$pf.ebuild")
+  (( ${#recipes[@]} == 1 )) || reject "metadata/md5-cache/$category/$pf (no unique staged ebuild)"
+  [[ -f "${recipes[0]}" ]] || reject "$pf"
+  path=${recipes[0]#"$candidate/"}
+  package=${path%/*}
+  [[ "$package" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*/[A-Za-z0-9][A-Za-z0-9_.+-]*$ && "$pf" == "${package##*/}-"* ]] || reject "$path"
+  [[ -f "$candidate/$package/Manifest" ]] || reject "$package/Manifest"
+  check_ancestors "$path"
+  printf '%s\n' "${recipes[0]}"
+}
+while IFS= read -r -d '' file; do
+  rel=${file#"$candidate/"}
+  if [[ "$rel" =~ ^metadata/md5-cache/([A-Za-z0-9][A-Za-z0-9_.+-]*)/([A-Za-z0-9][A-Za-z0-9_.+-]*)$ ]]; then
+    [[ "$require_cache" == true ]] || reject "$rel (native cache mode not requested)"
+    category=${BASH_REMATCH[1]}
+    pf=${BASH_REMATCH[2]}
+    recipe=$(cache_recipe "$category" "$pf")
+    package=${recipe%/*}
+    package=${package#"$candidate/"}
+    check_ancestors "$rel"
+    [[ ! -d "$rel" ]] || reject "$rel"
+    read -r checksum _ < <(md5sum -- "$recipe")
+    [[ "$(grep -c '^_md5_=' "$file")" == 1 ]] || reject "$rel"
+    grep -Fxq "_md5_=$checksum" "$file" || reject "$rel"
+    [[ "$(grep -c '^DEFINED_PHASES=' "$file")" == 1 ]] || reject "$rel"
+    grep -q '^DEFINED_PHASES=.' "$file" || reject "$rel"
+    if [[ -f "$rel" ]] && cmp -s -- "$file" "$rel"; then continue; fi
+    packages["$package"]=1
+    updates+=("$rel")
+    continue
+  fi
+  [[ "$rel" != metadata/* ]] || reject "$rel"
+  [[ "$rel" =~ ^([A-Za-z0-9][A-Za-z0-9_.+-]*)/([A-Za-z0-9][A-Za-z0-9_.+-]*)/(.+)$ ]] || reject "$rel"
+  package="${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
+  name=${BASH_REMATCH[2]}
+  filename=${BASH_REMATCH[3]}
+  check_ancestors "$rel"
+  if [[ -f "$rel" ]] && cmp -s -- "$file" "$rel"; then continue; fi
+  case "$filename" in
+    Manifest) ;;
+    metadata.xml)
+      if [[ -e "$package" ]]; then
+        policy="metadata/pull-packager/$package"
+        [[ -f "$rel" && -f "$policy/before.xml" && -f "$policy/after.xml" ]] || reject "$rel"
+        cmp -s -- "$rel" "$policy/before.xml" || reject "$rel"
+        cmp -s -- "$file" "$policy/after.xml" || reject "$rel"
+      fi
+      ;;
+    *)
+      [[ ! -e "$rel" && "$filename" == "$name-"*.ebuild && "$filename" =~ ^[A-Za-z0-9_.+-]+\.ebuild$ ]] || reject "$rel"
+      if [[ "$require_cache" == true ]]; then
+        [[ -f "$candidate/metadata/md5-cache/${package%%/*}/${filename%.ebuild}" ]] || reject "$rel (missing cache)"
+      fi
+      ;;
+  esac
+  [[ ! -d "$rel" ]] || reject "$rel"
+  packages["$package"]=1
+  package_updates["$package"]=1
+  updates+=("$rel")
+done < "$files"
+
+if (( ${#updates[@]} == 0 )); then exit 0; fi
+mapfile -t dirs < <(printf '%s\n' "${!packages[@]}" | sort)
+for package in "${!package_updates[@]}"; do
+  [[ -f "$candidate/$package/Manifest" ]] || reject "$package/Manifest"
+  compgen -G "$candidate/$package/${package##*/}-*.ebuild" >/dev/null || reject "$package (missing ebuild)"
 done
-cp /tmp/receiver-keywords /etc/portage/package.accept_keywords/pull-packager
-while read -r atom; do
-  emerge --color=n --ask=n --oneshot --getbinpkg "$atom"
-done < /tmp/receiver-atoms
-if grep -q '^=app-misc/pull-packager-bin-' /tmp/receiver-atoms; then
-  /usr/bin/pull-packager help
-  command -v gh
+for rel in "${updates[@]}"; do
+  mkdir -p -- "$(dirname -- "$rel")"
+  cp -- "$candidate/$rel" "$rel"
+  git add -- "$rel"
+done
+
+if [[ "$mode" == verify ]]; then
+  # The receiver already verifies release-index hashes and new distfiles.
+  # Independently verify complete staged package manifests and G2 metadata.
+  g2 manifest verify --check entries "${dirs[@]}"
+  g2 lint package --fail-severity error --disable-rule Md5CacheMissing,UnstableOnly . "${dirs[@]}"
 fi
-if grep -q '^=app-misc/mvcommon-bin-' /tmp/receiver-atoms; then
-  test -x /usr/bin/mvcommon
-fi
-if grep -q '^=app-misc/rdpm-bin-' /tmp/receiver-atoms; then
-  /usr/bin/rdpm --help
-  /usr/bin/rdpm version
-fi
-PORTAGE

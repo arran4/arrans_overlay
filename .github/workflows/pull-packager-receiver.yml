@@ -7,16 +7,14 @@ on:
       - .github/workflows/pull-packager-receiver.yml
       - .pull-packager-receiver.txtar
       - scripts/test-pull-packager-candidate.sh
-      - scripts/test_receiver_candidate_scope.sh
-      - scripts/receiver-package-scope.sh
+      - .github/workflows/gentoo-pkg-test.yml
   push:
     branches: [main]
     paths:
       - .github/workflows/pull-packager-receiver.yml
       - .pull-packager-receiver.txtar
-      - scripts/receiver-package-scope.sh
       - scripts/test-pull-packager-candidate.sh
-      - scripts/test_receiver_candidate_scope.sh
+      - .github/workflows/gentoo-pkg-test.yml
   schedule:
     - cron: '41 4 * * *'
 
@@ -33,7 +31,7 @@ jobs:
       github.ref_name == github.event.repository.default_branch ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     outputs:
       base: ${{ steps.inspect.outputs.base }}
       changed: ${{ steps.inspect.outputs.changed }}
@@ -41,15 +39,70 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # v0.1.10 is the first tagged release with the Gentoo receiver.
-      - uses: arran4/pull-packager@1c05899a3f49c61f06dc974bc543a6f023a91cd3
+      - uses: arran4/pull-packager@v0.1.20
+        id: packager
         with:
-          mode: pull
-          target: ebuild
-          publish-mode: stage
-          version: v0.1.10
-          config: .pull-packager-receiver.txtar
-          output: candidate
+          mode: install
+      - name: Checkout Gentoo master overlays
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/masters"
+          git clone --depth 1 --no-tags https://github.com/gentoo-mirror/guru.git "$RUNNER_TEMP/masters/guru"
+          git clone --depth 1 --no-tags https://codeberg.org/hyproverlay/hyproverlay.git "$RUNNER_TEMP/masters/hyproverlay"
+      - name: Stage package files and native cache in Gentoo
+        env:
+          PACKAGER: ${{ steps.packager.outputs.binary-path }}
+          STAGE3_IMAGE: gentoo/stage3:amd64-openrc-20261123
+          PORTAGE_IMAGE: gentoo/portage:20261129
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "$STAGE3_IMAGE"
+          docker pull --platform linux/amd64 "$PORTAGE_IMAGE"
+          mkdir "$RUNNER_TEMP/receiver-output"
+          gh_binary=$(readlink -f -- "$(command -v gh)")
+          volume="receiver-portage-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker create --platform linux/amd64 --name "$volume" -v /var/db/repos/gentoo "$PORTAGE_IMAGE" /bin/true >/dev/null
+          trap 'docker rm -v "$volume" >/dev/null' EXIT
+          # Read-only GitHub permissions, no persisted checkout credentials, no Docker
+          # socket; only candidate output is writable on the host.
+          docker run --rm --platform linux/amd64 --security-opt no-new-privileges \
+            --volumes-from "$volume:ro" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/var/db/repos/arrans-overlay,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/masters/guru,target=/var/db/repos/guru,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/masters/hyproverlay,target=/var/db/repos/hyproverlay,readonly" \
+            --mount "type=bind,source=$PACKAGER,target=/usr/local/bin/pull-packager,readonly" \
+            --mount "type=bind,source=$gh_binary,target=/usr/local/bin/gh,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/receiver-output,target=/output" \
+            --workdir /var/db/repos/arrans-overlay \
+            --env GH_TOKEN --env GH_PROMPT_DISABLED=1 --env GH_CONFIG_DIR=/tmp/gh \
+            --env "OUTPUT_OWNER=$(id -u):$(id -g)" \
+            "$STAGE3_IMAGE" /bin/bash -euc '
+              [[ "$OUTPUT_OWNER" =~ ^[0-9]+:[0-9]+$ ]] || { echo "Invalid candidate owner" >&2; exit 1; }
+              echo "Preparing native Portage configuration"
+              trap "chown -R $OUTPUT_OWNER /output" EXIT
+              mkdir -p /etc/portage/repos.conf
+              printf "%s\n" "[DEFAULT]" "main-repo = gentoo" \
+                "[gentoo]" "location = /var/db/repos/gentoo" "auto-sync = no" \
+                "[guru]" "location = /var/db/repos/guru" "auto-sync = no" \
+                "[hyproverlay]" "location = /var/db/repos/hyproverlay" "auto-sync = no" \
+                "[arrans-overlay]" "location = /var/db/repos/arrans-overlay" "masters = gentoo guru hyproverlay" "auto-sync = no" \
+                > /etc/portage/repos.conf/zz-receiver.conf
+              # Public release downloads use GH_TOKEN. Do not pass it to
+              # native metadata evaluation; Portage performs its own sandboxing.
+              native_portageq=$(type -P portageq) || { echo "Gentoo stage3 has no executable portageq" >&2; exit 1; }
+              printf "Native Portage executable: %s\n" "$native_portageq"
+              [[ "$native_portageq" == /* && "$native_portageq" != /usr/local/bin/portageq && -x "$native_portageq" ]] || { echo "Unexpected native portageq path" >&2; exit 1; }
+              printf "%s\n" "#!/bin/bash" "exec env -u GH_TOKEN -u GITHUB_TOKEN \"$native_portageq\" \"\$@\"" > /usr/local/bin/portageq
+              chmod 755 /usr/local/bin/portageq
+              export PATH="/usr/local/bin:$PATH"
+              [[ $(type -P portageq) == /usr/local/bin/portageq ]] || exit 1
+              echo "Checking installed GitHub CLI"
+              gh --version
+              pull-packager pull --config .pull-packager-receiver.txtar --target ebuild --output /output/candidate
+            '
+          mv -- "$RUNNER_TEMP/receiver-output/candidate" candidate
+
       - id: inspect
         run: |
           set -euo pipefail
@@ -63,32 +116,19 @@ jobs:
           name: gentoo-candidate
           path: candidate/
           if-no-files-found: error
+          retention-days: 1
 
   verify:
     needs: stage
     if: needs.stage.outputs.changed == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.stage.outputs.base }}
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: gentoo-candidate
-          path: ${{ runner.temp }}/gentoo-candidate
-      - run: bash scripts/test_receiver_candidate_scope.sh
-      - name: Verify configured package scope
-        run: |
-          set -euo pipefail
-          scope=$(bash scripts/receiver-package-scope.sh .pull-packager-receiver.txtar)
-          mapfile -t packages <<< "$scope"
-          bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" "${packages[@]}"
+    uses: ./.github/workflows/gentoo-pkg-test.yml
+    with:
+      candidate-base: ${{ needs.stage.outputs.base }}
+      candidate-cache-required: true
 
   publish:
     needs: [stage, verify]
-    if: github.event_name != 'pull_request' && needs.verify.result == 'success'
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch && needs.verify.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -102,12 +142,11 @@ jobs:
         with:
           name: gentoo-candidate
           path: ${{ runner.temp }}/gentoo-candidate
-      - uses: arran4/pull-packager@1c05899a3f49c61f06dc974bc543a6f023a91cd3
+      - uses: arran4/pull-packager@v0.1.20
         with:
           mode: publish
           target: ebuild
           publish-mode: create-pr
-          version: v0.1.10
           output: ${{ runner.temp }}/gentoo-candidate
           verified-base: ${{ needs.stage.outputs.base }}
           verification-result: ${{ needs.verify.result }}

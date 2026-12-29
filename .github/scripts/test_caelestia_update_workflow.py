@@ -36,7 +36,9 @@ assert workflow.count('Refusing to overwrite existing ebuild') == 3
 # g2's md5-dict is not an md5-cache file: multiline dependency fields copied
 # verbatim into md5-cache caused g2 lint failures on the original update.
 assert "cp metadata/md5-dict/" not in workflow
-assert "g2 cache generate gui-apps/caelestia-shell" in workflow
+# Metadata unavailable on discovery runners must preserve cache, not hide other failures.
+assert "g2 cache generate --skip-on-unavailable-metadata gui-apps/caelestia-shell" in workflow
+assert "g2 cache generate --skip-on-unavailable-metadata dev-qt/m3shapes" in workflow
 assert "cancel-in-progress: false" in workflow
 
 print("Caelestia updater workflow checks passed")

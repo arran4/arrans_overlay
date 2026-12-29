@@ -1,0 +1,28 @@
+Title: Stability Matrix package retired
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-29
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-misc/stability-matrix-appimage
+
+This overlay no longer maintains Stability Matrix. Upstream
+provides a standalone Linux x64 AppImage in a ZIP archive.
+The last packaged version, 2.17.1, is available upstream:
+
+  https://github.com/LykosAI/StabilityMatrix/releases/tag/v2.17.1
+
+Extract the ZIP into a user-writable directory and follow the
+upstream installation instructions. No supported Flatpak
+replacement has been verified.
+
+Keep the existing package until the standalone application
+opens your existing data successfully. Back up and preserve
+the data, models, settings and workflows before switching.
+
+Once the replacement is working, deselect the retired package:
+
+  emerge --deselect app-misc/stability-matrix-appimage
+  emerge --ask --depclean app-misc/stability-matrix-appimage
+
+Review the proposed removal before accepting. Neither package
+retirement nor this migration requires deleting application data.

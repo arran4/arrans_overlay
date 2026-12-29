@@ -421,6 +421,69 @@ class GeneratedRepresentationTest(unittest.TestCase):
         ):
             self.assertNotIn(excluded, ebuild)
 
+    def test_future_patch_reuses_bootstrap_and_aggregates_blockers(self):
+        seed_314 = generator.bootstrap_for_version("3.14.2")[0]
+        devtools_rev = "c" * 40
+        namespace = {
+            "vars": {
+                "sdk_tag": seed_314,
+                "devtools_rev": devtools_rev,
+            },
+            "deps": {
+                "sdk/tools/sdks/dart-sdk": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "dart/dart-sdk/${{platform}}",
+                        "version": seed_314,
+                    }],
+                },
+                "sdk/buildtools/linux-x64/clang": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "fuchsia/third_party/clang/linux-amd64",
+                        "version": "git_revision:" + "d" * 40,
+                    }],
+                },
+                "sdk/third_party/devtools": {
+                    "dep_type": "cipd",
+                    "packages": [{
+                        "package": "dart/third_party/flutter/devtools",
+                        "version": f"git_revision:{devtools_rev}",
+                    }],
+                },
+                "sdk/third_party/binaryen/src": (
+                    "https://chromium.googlesource.com/external/github.com/"
+                    "WebAssembly/binaryen@" + "e" * 40
+                ),
+            },
+        }
+        with (
+            mock.patch.object(generator, "DART_VERSION", "3.15.0"),
+            mock.patch.object(generator, "BOOTSTRAP_SDK_TAG", seed_314),
+            mock.patch.object(generator, "load_deps", return_value=namespace),
+        ):
+            rendered = generator.render(Path("unused"))
+            self.assertIn(devtools_rev, rendered)
+            slot, _ = generator.bootstrap_slot_and_entry("3.15.0", seed_314)
+            self.assertEqual(slot, "3.14")
+
+            # Introduce 3 simultaneous blockers: unreviewed sdk_tag,
+            # changed repo for libc exclusion, and unknown unmirrored git repo.
+            namespace["vars"]["sdk_tag"] = "version:3.15.0-1.0.dev"
+            namespace["deps"]["sdk/third_party/libc"] = (
+                "https://example.invalid/libc@" + "f" * 40
+            )
+            namespace["deps"]["sdk/third_party/unknown"] = (
+                "https://unknown.example.invalid/foo@" + "1" * 40
+            )
+            with self.assertRaises(ValueError) as ctx:
+                generator.render(Path("unused"))
+            msg = str(ctx.exception)
+            self.assertIn("deps generation blocker(s)".lower(), msg.lower())
+            self.assertIn("unreviewed Dart bootstrap", msg)
+            self.assertIn("sdk/third_party/libc", msg)
+            self.assertIn("no stable archive mirror", msg)
+
 
 if __name__ == "__main__":
     unittest.main()
