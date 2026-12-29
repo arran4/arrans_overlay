@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 4ca157376c17ea4f35c761acf36253be528fa99f
+#   commit: 991c63b86804923384ee2c71cb21293ca932938e
 #   workflow: .github/workflows/net-misc-reddit-tui-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -15,6 +15,7 @@ SRC_URI+="https://github.com/tonymajestro/reddit-tui/releases/download/v0.3.9/re
 SRC_URI+=" -> ${P}-reddit-tui_Linux_x86_64.tar.gz  )   arm64? (   "
 SRC_URI+="https://github.com/tonymajestro/reddit-tui/releases/download/v0.3.9/reddit-tui_Linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-reddit-tui_Linux_arm64.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="MIT License"
 SLOT="0"
