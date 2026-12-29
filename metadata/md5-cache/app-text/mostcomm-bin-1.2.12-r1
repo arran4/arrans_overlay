@@ -1,0 +1,10 @@
+DEFINED_PHASES=compile configure install
+DESCRIPTION=A cli utility for finding the most common and sorting by length, lines-sets in a text file
+EAPI=8
+HOMEPAGE=https://github.com/arran4/mostcomm
+KEYWORDS=~amd64 ~arm ~arm64
+LICENSE=MIT
+RESTRICT=strip test
+SLOT=0
+SRC_URI=amd64? ( https://github.com/arran4/mostcomm/releases/download/v1.2.12/mostcomm_1.2.12_linux_amd64.tar.gz -> mostcomm_1.2.12_linux_amd64.tar.gz ) arm? ( https://github.com/arran4/mostcomm/releases/download/v1.2.12/mostcomm_1.2.12_linux_armv7.tar.gz -> mostcomm_1.2.12_linux_armv7.tar.gz ) arm64? ( https://github.com/arran4/mostcomm/releases/download/v1.2.12/mostcomm_1.2.12_linux_arm64.tar.gz -> mostcomm_1.2.12_linux_arm64.tar.gz )
+_md5_=19d03f49b179f20b6db38169478cde4f
