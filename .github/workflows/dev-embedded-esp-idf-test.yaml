@@ -95,10 +95,9 @@ jobs:
             # 11a: Original python-single-r1 invalid atom resolution check
             ACCEPT_KEYWORDS="~amd64" emerge --pretend --verbose =dev-embedded/esp-idf-6.0.2-r3
 
-            # Verify the existing coredump consumer resolves for every supported Python target.
-            for target in python3_12 python3_13 python3_14; do
-              ACCEPT_KEYWORDS="~amd64" PYTHON_TARGETS="${target}" PYTHON_SINGLE_TARGET="${target}" emerge --pretend --verbose =dev-python/esp-coredump-1.16.0-r2
-            done
+            # Use the Python target of the stage profile; forcing an older target conflicts
+            # with the installed stage packages.
+            ACCEPT_KEYWORDS="~amd64" emerge --pretend --verbose =dev-python/esp-coredump-1.16.0-r2
 
             # 11b: esp-coredump independent install and import check
             ACCEPT_KEYWORDS="~amd64" emerge --verbose --oneshot =dev-python/esp-coredump-1.16.0-r2
