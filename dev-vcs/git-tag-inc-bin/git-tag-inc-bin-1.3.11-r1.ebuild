@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 93a35551ed48b2df411254a88c2596335d331d0b
+#   commit: 09e4278d18432dbc0efb592ca672c9103d6965be
 #   workflow: .github/workflows/dev-vcs-git-tag-inc-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -15,6 +15,7 @@ SRC_URI+="https://github.com/arran4/git-tag-inc/releases/download/v1.3.11/git-ta
 SRC_URI+=" -> ${P}-git-tag-inc_${PV}_linux_armv7.tar.gz  )   arm64? (   "
 SRC_URI+="https://github.com/arran4/git-tag-inc/releases/download/v1.3.11/git-tag-inc_1.3.11_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-git-tag-inc_${PV}_linux_arm64.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="unknown"
 SLOT="0"
