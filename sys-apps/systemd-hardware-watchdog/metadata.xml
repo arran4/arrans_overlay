@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>gentoo@arran4.com</email>
+		<name>Arran Ubels</name>
+	</maintainer>
+	<longdescription>
+		Installs an opt-in systemd manager configuration for automatic reset
+		by a supported hardware watchdog. Device selection, hardware
+		validation, activation and local overrides remain the administrator's
+		responsibility.
+	</longdescription>
+</pkgmetadata>

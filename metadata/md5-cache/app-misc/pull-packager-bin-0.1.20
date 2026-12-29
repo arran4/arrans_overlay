@@ -1,0 +1,11 @@
+DEFINED_PHASES=compile configure install
+DESCRIPTION=Release and pull package definitions
+EAPI=8
+HOMEPAGE=https://arran4.github.io/pull-packager/
+KEYWORDS=~amd64 ~arm64
+LICENSE=AGPL-3
+RDEPEND=dev-util/github-cli
+RESTRICT=strip test
+SLOT=0
+SRC_URI=amd64? ( https://github.com/arran4/pull-packager/releases/download/v0.1.20/pull-packager_0.1.20_linux_amd64.tar.gz -> pull-packager_0.1.20_linux_amd64.tar.gz ) arm64? ( https://github.com/arran4/pull-packager/releases/download/v0.1.20/pull-packager_0.1.20_linux_arm64.tar.gz -> pull-packager_0.1.20_linux_arm64.tar.gz )
+_md5_=d3d1cefa9ab3b3e40679565b9f10c556

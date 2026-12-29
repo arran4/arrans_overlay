@@ -155,14 +155,20 @@ def upsert_worker(url, filename):
         open(temp_path, 'a').close()
 
         try:
-            subprocess.run(['g2', 'manifest', 'upsert-from-url', url, filename, temp_path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            subprocess.run(
+                ['g2', 'manifest', 'upsert-from-url', url, filename, temp_path],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                text=True,
+            )
 
             with open(temp_path, 'r') as f:
                 lines = f.readlines()
 
             return lines
         except subprocess.CalledProcessError as e:
-            raise RuntimeError(f"Upsert failed for {url}: {e}") from e
+            stderr = (e.stderr or "").strip()
+            detail = f": {stderr}" if stderr else ""
+            raise RuntimeError(f"Upsert failed for {url}: {e}{detail}") from e
 
 def process_directory(directory):
     print(f"Processing directory: {directory}")

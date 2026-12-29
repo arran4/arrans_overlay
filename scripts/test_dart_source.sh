@@ -25,6 +25,8 @@ EOF
 repo_root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)
 cache_root=${XDG_CACHE_HOME:-${HOME}/.cache}
 distfiles=${DART_SOURCE_DISTDIR:-${cache_root}/arrans-overlay/dart-distfiles}
+default_binpkgs=${cache_root}/arrans-overlay/binpkgs
+binpkgs=${DART_SOURCE_BINPKGS:-${PKGDIR:-${default_binpkgs}}}
 keep_containers=false
 
 while [[ $# -gt 0 ]]; do
@@ -32,6 +34,11 @@ while [[ $# -gt 0 ]]; do
 		--distfiles)
 			[[ $# -ge 2 ]] || { echo "--distfiles requires a directory" >&2; exit 2; }
 			distfiles=$2
+			shift 2
+			;;
+		--binpkgs)
+			[[ $# -ge 2 ]] || { echo "--binpkgs requires a directory" >&2; exit 2; }
+			binpkgs=$2
 			shift 2
 			;;
 		--keep-containers)
@@ -55,8 +62,9 @@ command -v docker >/dev/null || {
 	exit 1
 }
 
-mkdir -p "${distfiles}"
+mkdir -p "${distfiles}" "${binpkgs}"
 distfiles=$(cd "${distfiles}" && pwd -P)
+binpkgs=$(cd "${binpkgs}" && pwd -P)
 
 latest_source_ebuild=$(find "${repo_root}/dev-lang/dart" -maxdepth 1 -type f -name 'dart-*.ebuild' -printf '%f\n' | sort -V | tail -n1)
 if [[ -z ${latest_source_ebuild} ]]; then
@@ -65,7 +73,15 @@ if [[ -z ${latest_source_ebuild} ]]; then
 fi
 default_source_pf=${latest_source_ebuild%.ebuild}
 source_atom=${DART_SOURCE_ATOM:-=dev-lang/${default_source_pf}}
-source_pvr=${source_atom#=dev-lang/dart-}
+source_prefix=${source_atom#=dev-lang/}
+source_prefix=${source_prefix%\*}
+source_ebuild_path=$(find "${repo_root}/dev-lang/dart" -maxdepth 1 -type f -name "${source_prefix}*.ebuild" | sort -V | tail -n1)
+if [[ -z ${source_ebuild_path} || ! -f ${source_ebuild_path} ]]; then
+	echo "Could not find ebuild matching ${source_atom}" >&2
+	exit 1
+fi
+resolved_source_pf=$(basename "${source_ebuild_path}" .ebuild)
+source_pvr=${resolved_source_pf#dart-}
 source_version=${source_pvr%-r[0-9]*}
 
 latest_virtual_ebuild=$(find "${repo_root}/virtual/dart" -maxdepth 1 -type f -name 'dart-*.ebuild' -printf '%f\n' | sort -V | tail -n1)
@@ -94,7 +110,10 @@ if [[ ${virtual_version} != "${source_version}" || -z ${matching_binary_ebuild} 
 	echo "No matching virtual/dart providers for ${source_version}; testing source package without changing deferred virtual policy"
 fi
 
-bootstrap_atom=${DART_BOOTSTRAP_ATOM:-=dev-lang/dart-bootstrap-bin-3.13.0_beta103_p1-r0}
+parsed_bootstrap_atom=$(sed -nE 's/^[[:space:]]*(=dev-lang\/dart-bootstrap-bin-[^:[:space:]]+).*/\1/p' "${source_ebuild_path}" | head -n1)
+parsed_bootstrap_root=$(sed -nE 's/^[[:space:]]*ln -s "(\/opt\/dart-bootstrap-[^"]+)".*/\1/p' "${source_ebuild_path}" | head -n1)
+bootstrap_atom=${DART_BOOTSTRAP_ATOM:-${parsed_bootstrap_atom:-=dev-lang/dart-bootstrap-bin-3.13.0_beta103_p1-r0}}
+bootstrap_root=${DART_BOOTSTRAP_ROOT:-${parsed_bootstrap_root:-/opt/dart-bootstrap-3.13.0-103.1.beta}}
 container_suffix="${UID:-0}-$$"
 portage_container="dart-source-portage-${container_suffix}"
 gentoo_container="dart-source-gentoo-${container_suffix}"
@@ -123,19 +142,21 @@ docker run --detach \
 	--volumes-from "${portage_container}" \
 	--volume "${repo_root}:/var/db/repos/arrans-overlay:ro" \
 	--volume "${distfiles}:/var/cache/distfiles:rw" \
+	--volume "${binpkgs}:/var/cache/binpkgs:rw" \
 	gentoo/stage3:latest \
 	sleep infinity >/dev/null
 
 echo "Preparing toolchain, dependencies, virtual resolution, and distfiles online"
 docker exec -i "${gentoo_container}" bash -euxo pipefail -s -- \
-	"${source_atom}" "${binary_atom}" "${bootstrap_atom}" "${virtual_atom}" "${test_dart_virtual}" <<'ONLINE'
+	"${source_atom}" "${binary_atom}" "${bootstrap_atom}" "${virtual_atom}" "${test_dart_virtual}" "${resolved_source_pf}" <<'ONLINE'
 source_atom=$1
 binary_atom=$2
 bootstrap_atom=$3
 virtual_atom=$4
 test_dart_virtual=$5
+resolved_source_pf=$6
 
-chmod 777 /var/cache/distfiles
+chmod 777 /var/cache/distfiles /var/cache/binpkgs
 mkdir -p /etc/portage/repos.conf
 printf '%s\n' \
 	'[gentoo]' \
@@ -156,11 +177,12 @@ printf '%s\n' \
 	>> /etc/portage/make.conf
 
 mkdir -p /etc/portage/package.accept_keywords
-printf '%s ~amd64\n' \
-	"${source_atom}" \
-	"${binary_atom}" \
-	"${bootstrap_atom}" \
-	"${virtual_atom}" \
+printf '%s\n' \
+	'*/*::arrans-overlay ~amd64' \
+	'dev-lang/dart ~amd64' \
+	'dev-lang/dart-bin ~amd64' \
+	'dev-lang/dart-bootstrap-bin ~amd64' \
+	'virtual/dart ~amd64' \
 	> /etc/portage/package.accept_keywords/dart-source-test
 
 # Prove virtual/dart provider behavior only when a matching virtual exists.
@@ -170,7 +192,7 @@ if [[ ${test_dart_virtual} == true ]]; then
 	printf '%s\n' 'dev-lang/dart-bin' > /etc/portage/package.mask/dart-provider-test
 	source_plan=$(emerge --pretend --verbose "${virtual_atom}")
 	printf '%s\n' "${source_plan}"
-	grep -Fq "${source_atom#=}" <<<"${source_plan}"
+	grep -Fq "dev-lang/${resolved_source_pf}" <<<"${source_plan}"
 
 	printf '%s\n' 'dev-lang/dart' > /etc/portage/package.mask/dart-provider-test
 	binary_plan=$(emerge --pretend --verbose "${virtual_atom}")
@@ -218,7 +240,7 @@ fi
 
 emerge --fetchonly --nodeps "${source_atom}"
 
-source_pf=${source_atom#=dev-lang/}
+source_pf=${resolved_source_pf}
 source_pf=${source_pf%-r0}
 if [[ -d /var/db/pkg/dev-lang/${source_pf} ]]; then
 	echo 'Dart target was installed before the offline build' >&2
@@ -237,16 +259,16 @@ fi
 echo "Network disabled; beginning the source-only Dart emerge"
 
 docker exec -i "${gentoo_container}" bash -euxo pipefail -s -- \
-	"${source_atom}" "${bootstrap_atom}" "${source_version}" <<'OFFLINE'
+	"${source_atom}" "${bootstrap_atom}" "${source_version}" "${resolved_source_pf}" "${bootstrap_root}" <<'OFFLINE'
 source_atom=$1
 bootstrap_atom=$2
 source_version=$3
-source_pf=${source_atom#=dev-lang/}
+source_pf=$4
+bootstrap_root=$5
 bootstrap_pf=${bootstrap_atom#=dev-lang/}
 # Portage omits the explicit revision-zero suffix from VDB directory names.
 source_pf=${source_pf%-r0}
 bootstrap_pf=${bootstrap_pf%-r0}
-bootstrap_root=/opt/dart-bootstrap-3.13.0-103.1.beta
 
 if ! emerge -v --oneshot \
 	--usepkg --usepkg-exclude dev-lang/dart \

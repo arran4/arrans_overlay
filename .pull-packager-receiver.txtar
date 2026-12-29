@@ -1,0 +1,17 @@
+-- sources.txt --
+https://github.com/arran4/pull-packager
+https://github.com/arran4/g2
+https://github.com/arran4/mvcommon
+https://github.com/arran4/rdpm
+https://github.com/arran4/rntocase
+https://github.com/arran4/header
+https://github.com/arran4/txtar
+https://github.com/arran4/mostcomm
+https://github.com/arran4/shineyshot
+https://github.com/arran4/directoryGrouperBySize
+https://github.com/arran4/phonenumber
+https://github.com/arran4/gocdm
+-- gentoo-metadata.json --
+{
+  "fallbacks": []
+}

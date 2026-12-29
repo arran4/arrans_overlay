@@ -3,10 +3,19 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import re
 import shutil
+import subprocess
+import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+_VALID_GIT_REV_RE = re.compile(r"[0-9a-f]{40}")
+_VALID_CIPD_VER_RE = re.compile(r"[^\s]+")
 
 _FILESDIR_REF_RE = re.compile(r'\$\{FILESDIR\}/([^"\'\s)]+)')
 _VERSIONED_TOKENS = ("${PV}", "${P}", "${PVR}", "${PF}")
@@ -382,3 +391,483 @@ def carry_forward_versioned_files(
         carried.append(f"{package}/files/{destination_name}")
 
     return carried
+
+
+def workflow_declares_input(workflow_path: Path, input_name: str) -> bool:
+    """Return whether ``workflow_path`` declares a workflow_dispatch input."""
+    if not workflow_path.exists():
+        return False
+    content = workflow_path.read_text(encoding="utf-8")
+    in_dispatch = False
+    in_inputs = False
+    for line in content.splitlines():
+        trimmed = line.strip()
+        if trimmed == "workflow_dispatch:":
+            in_dispatch = True
+        elif in_dispatch and trimmed.startswith("inputs:"):
+            in_inputs = True
+        elif in_inputs:
+            if re.match(r"^[a-zA-Z0-9_-]+:", line) and not line.startswith(" "):
+                break
+            if trimmed.startswith(f"{input_name}:"):
+                return True
+    return False
+
+
+def remote_branch_head_sha(
+    run_cmd: Callable[..., Any], branch_name: str,
+) -> str | None:
+    """Return the remote 40-char commit SHA for ``branch_name`` if present."""
+    res = run_cmd(
+        ["git", "ls-remote", "--heads", "origin", f"refs/heads/{branch_name}"],
+        check=False,
+        capture_output=True,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    sha = res.stdout.strip().splitlines()[0].split()[0]
+    if re.fullmatch(r"[0-9a-f]{40}", sha):
+        return sha
+    return None
+
+
+def workflow_run_exists_for_sha(
+    run_cmd: Callable[..., Any],
+    workflow: str,
+    branch_name: str,
+    head_sha: str | None,
+) -> bool:
+    """Return True if a non-cancelled run for ``branch_name``/``head_sha`` exists."""
+    if not head_sha:
+        return False
+    res = run_cmd(
+        [
+            "gh", "run", "list",
+            "--workflow", workflow,
+            "--branch", branch_name,
+            "--json", "headSha,status,conclusion",
+            "--limit", "20",
+        ],
+        check=False,
+        capture_output=True,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return False
+    try:
+        runs = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(runs, list):
+        return False
+    active_statuses = {"queued", "in_progress", "pending", "requested", "waiting"}
+    for run in runs:
+        if not isinstance(run, dict) or run.get("headSha") != head_sha:
+            continue
+        status = run.get("status")
+        conclusion = run.get("conclusion")
+        if status in active_statuses:
+            return True
+        if status == "completed" and conclusion != "cancelled":
+            return True
+    return False
+
+
+def workflow_run_passed_for_sha(
+    run_cmd: Callable[..., Any],
+    workflow: str,
+    branch_name: str,
+    head_sha: str | None,
+) -> bool:
+    """Return True if the latest run of ``workflow`` on ``head_sha`` passed."""
+    if not head_sha:
+        return False
+    res = run_cmd(
+        [
+            "gh", "run", "list",
+            "--workflow", workflow,
+            "--branch", branch_name,
+            "--json", "headSha,status,conclusion,createdAt",
+            "--limit", "20",
+        ],
+        check=False,
+        capture_output=True,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return False
+    try:
+        runs = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(runs, list):
+        return False
+    matching = [
+        (idx, run)
+        for idx, run in enumerate(runs)
+        if isinstance(run, dict) and run.get("headSha") == head_sha
+    ]
+    if not matching:
+        return False
+    _idx, latest = max(
+        matching,
+        key=lambda item: (str(item[1].get("createdAt") or ""), -item[0]),
+    )
+    return (
+        latest.get("status") == "completed"
+        and latest.get("conclusion") == "success"
+    )
+
+
+def ensure_pr_validation_dispatched(
+    run_cmd: Callable[..., Any],
+    branch_name: str,
+    workflows: tuple[tuple[str, str | None, list[str]], ...],
+    repo_root: Path,
+    *,
+    force: bool = False,
+) -> list[str]:
+    """Dispatch missing validation workflows idempotently for ``branch_name``."""
+    head_sha = None if force else remote_branch_head_sha(run_cmd, branch_name)
+    dispatched: list[str] = []
+    for workflow, req_input, inputs in workflows:
+        if not force and workflow_run_exists_for_sha(
+            run_cmd, workflow, branch_name, head_sha
+        ):
+            logging.info(
+                "Validation workflow %s already recorded for %s (%s)",
+                workflow, branch_name, head_sha[:9],
+            )
+            continue
+        wf_path = repo_root / ".github" / "workflows" / workflow
+        if req_input and not workflow_declares_input(wf_path, req_input):
+            logging.warning(
+                "Workflow %s does not declare input %s on %s; "
+                "dispatching without extra inputs",
+                workflow, req_input, branch_name,
+            )
+            run_cmd(["gh", "workflow", "run", workflow, "--ref", branch_name])
+        else:
+            run_cmd(
+                ["gh", "workflow", "run", workflow, "--ref", branch_name, *inputs]
+            )
+        dispatched.append(workflow)
+    return dispatched
+
+
+def pr_checks_all_passed(
+    run_cmd: Callable[..., Any],
+    branch_name: str,
+    required_workflows: tuple[str, ...] = (),
+) -> bool:
+    """Return True when required workflows on head SHA and PR checks pass."""
+    if required_workflows:
+        head_sha = remote_branch_head_sha(run_cmd, branch_name)
+        if not head_sha:
+            return False
+        for workflow in required_workflows:
+            if not workflow_run_passed_for_sha(
+                run_cmd, workflow, branch_name, head_sha
+            ):
+                return False
+    res = run_cmd(
+        ["gh", "pr", "checks", branch_name, "--json", "name,state,bucket"],
+        check=False,
+        capture_output=True,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return False
+    try:
+        checks = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        return False
+    if not isinstance(checks, list) or not checks:
+        return False
+    return all(
+        isinstance(item, dict)
+        and (
+            item.get("bucket") in {"pass", "skipping"}
+            or item.get("state") in {"SUCCESS", "SKIPPED", "NEUTRAL"}
+        )
+        for item in checks
+    )
+
+
+def parse_gentoo_version(version: str):
+    import re
+    match = re.match(r'^(\d+(?:\.\d+)*)(?:-r(\d+))?$', version)
+    if not match: return ([0], 0)
+    return ([int(x) for x in match.group(1).split('.')], int(match.group(2)) if match.group(2) else 0)
+
+
+def compare_versions(v1: str, v2: str) -> int:
+    p1 = parse_gentoo_version(v1)
+    p2 = parse_gentoo_version(v2)
+    if p1[0] > p2[0]: return 1
+    if p1[0] < p2[0]: return -1
+    if p1[1] > p2[1]: return 1
+    if p1[1] < p2[1]: return -1
+    return 0
+
+
+def run_cmd(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
+    logging.info(f"Running: {' '.join(cmd)}")
+    kwargs.setdefault("check", True)
+    kwargs.setdefault("text", True)
+    return subprocess.run(cmd, **kwargs)
+
+
+def check_superseding_release(run_cmd: Callable[..., Any], pkg: str, version: str) -> bool:
+    '''Detect if older updates are pending.'''
+    try:
+        cmd = ["gh", "pr", "list", "--state", "open", "--search", f"auto-update-{pkg}-", "--json", "title,url,headRefName"]
+        result = run_cmd(cmd, capture_output=True)
+        import json
+        prs = json.loads(result.stdout)
+
+        for pr in prs:
+            pr_branch = pr["headRefName"]
+            if not pr_branch.startswith(f"auto-update-{pkg}-"):
+                continue
+            pr_version = pr_branch.split(f"auto-update-{pkg}-")[-1]
+            if compare_versions(pr_version, version) == -1:
+                logging.info(f"Found older PR: {pr['url']} (version: {pr_version}) that will be superseded.")
+            elif compare_versions(pr_version, version) == 1:
+                logging.info(f"Found newer PR: {pr['url']} (version: {pr_version}). This run is superseded.")
+                return True
+        return False
+    except subprocess.CalledProcessError as e:
+        logging.error(f"gh CLI error: {e}")
+        raise
+    except FileNotFoundError:
+        logging.error("gh CLI not found")
+        raise
+
+
+def close_superseding_releases(run_cmd: Callable[..., Any], pkg: str, version: str):
+    '''Close older updates.'''
+    try:
+        cmd = ["gh", "pr", "list", "--state", "open", "--search", f"auto-update-{pkg}-", "--json", "title,url,headRefName"]
+        result = run_cmd(cmd, capture_output=True)
+        import json
+        prs = json.loads(result.stdout)
+
+        for pr in prs:
+            pr_branch = pr["headRefName"]
+            if not pr_branch.startswith(f"auto-update-{pkg}-"):
+                continue
+            pr_version = pr_branch.split(f"auto-update-{pkg}-")[-1]
+            if compare_versions(pr_version, version) == -1:
+                logging.info(f"Closing superseded PR: {pr['url']} (version: {pr_version})")
+                run_cmd(["gh", "pr", "close", pr_branch, "--comment", f"Superseded by {version}"])
+    except subprocess.CalledProcessError as e:
+        logging.error(f"gh CLI error: {e}")
+        raise
+    except FileNotFoundError:
+        logging.error("gh CLI not found")
+        raise
+
+
+def check_branch_exists(run_cmd: Callable[..., Any], branch_name: str) -> bool:
+    try:
+        res = run_cmd(["git", "ls-remote", "--exit-code", "--heads", "origin", f"refs/heads/{branch_name}"], check=False, capture_output=True)
+        if res.returncode == 0:
+            return True
+        elif res.returncode == 2:
+            return False
+        else:
+            logging.error("Failed to query remote branches.")
+            sys.exit(1)
+    except Exception as e:
+        logging.error(f"Failed to query remote branches: {e}")
+        sys.exit(1)
+
+
+def check_pr_exists(run_cmd: Callable[..., Any], branch_name: str) -> bool:
+    try:
+        res = run_cmd(["gh", "pr", "list", "--head", branch_name, "--json", "url", "--state", "open"], check=True, capture_output=True)
+        prs = json.loads(res.stdout)
+        return len(prs) > 0
+    except subprocess.CalledProcessError as e:
+        logging.error(f"gh CLI error: {e}")
+        raise
+    except FileNotFoundError:
+        logging.error("gh CLI not available. Failing closed.")
+        sys.exit(1)
+
+
+@dataclass(frozen=True)
+class DependencyIdentity:
+    """The complete reviewed identity of one deliberately excluded DEPS entry."""
+
+    dep_type: str
+    repository: str | None = None
+    revision: str | None = None
+    packages: tuple[tuple[str, str], ...] = ()
+    condition: str | None = None
+
+
+def cipd_identity(
+    package: str,
+    version: str,
+    condition: str | None = None,
+) -> DependencyIdentity:
+    return DependencyIdentity(
+        dep_type="cipd",
+        packages=((package, version),),
+        condition=condition,
+    )
+
+
+def git_identity(
+    repository: str,
+    revision: str,
+    condition: str | None = None,
+) -> DependencyIdentity:
+    return DependencyIdentity(
+        dep_type="git",
+        repository=repository,
+        revision=revision,
+        condition=condition,
+    )
+
+
+def condition_is_true(condition: str | None, variables: dict[str, object]) -> bool:
+    if not condition:
+        return True
+    values = {
+        **variables,
+        "host_os": "linux",
+        "host_cpu": "x64",
+        "checkout_linux": True,
+        "checkout_mac": False,
+        "checkout_win": False,
+        "checkout_android": False,
+        "linux": "linux",
+        "mac": "mac",
+        "win": "win",
+        "android": "android",
+    }
+    return bool(eval(condition, {"__builtins__": {}}, values))
+
+
+def active_dependencies(namespace: dict[str, object]) -> list[tuple[str, object]]:
+    variables = namespace["vars"]
+    assert isinstance(variables, dict)
+    dependencies = dict(namespace["deps"])  # type: ignore[arg-type]
+    deps_os = namespace.get("deps_os", {})
+    if isinstance(deps_os, dict):
+        dependencies.update(deps_os.get("linux", {}))
+
+    active = []
+    for destination, dependency in dependencies.items():
+        condition = (
+            dependency.get("condition")
+            if isinstance(dependency, dict)
+            else None
+        )
+        if condition_is_true(condition, variables):
+            active.append((str(destination), dependency))
+    return sorted(active)
+
+
+def dependency_identity(
+    destination: str,
+    dependency: object,
+) -> DependencyIdentity:
+    """Return the complete identity used to approve an exclusion."""
+    condition = dependency.get("condition") if isinstance(dependency, dict) else None
+    dep_type = (
+        dependency.get("dep_type", "git")
+        if isinstance(dependency, dict)
+        else "git"
+    )
+
+    if dep_type == "git":
+        url = dependency.get("url") if isinstance(dependency, dict) else dependency
+        if not isinstance(url, str) or "@" not in url:
+            raise ValueError(
+                f"unsupported Git DEPS entry at {destination}: {dependency!r}"
+            )
+        repository, revision = url.rsplit("@", 1)
+        return git_identity(repository, revision, condition)
+
+    if dep_type == "cipd":
+        if not isinstance(dependency, dict):
+            raise ValueError(
+                f"unsupported CIPD DEPS entry at {destination}: {dependency!r}"
+            )
+        raw_packages = dependency.get("packages")
+        if not isinstance(raw_packages, list) or not raw_packages:
+            raise ValueError(
+                f"unsupported CIPD DEPS entry at {destination}: {dependency!r}"
+            )
+        packages: list[tuple[str, str]] = []
+        for package in raw_packages:
+            if not isinstance(package, dict):
+                raise ValueError(
+                    f"unsupported CIPD package at {destination}: {package!r}"
+                )
+            name = package.get("package")
+            version = package.get("version")
+            if not isinstance(name, str) or not isinstance(version, str):
+                raise ValueError(
+                    f"unsupported CIPD package at {destination}: {package!r}"
+                )
+            packages.append((name, version))
+        return DependencyIdentity(
+            dep_type="cipd",
+            packages=tuple(packages),
+            condition=condition,
+        )
+
+    raise ValueError(f"unsupported DEPS type {dep_type!r} at {destination}")
+
+
+def validate_reviewed_exclusion(
+    destination: str,
+    dependency: object,
+    reviews: dict[str, tuple[DependencyIdentity, str]],
+    *,
+    exact_revision: bool = True,
+) -> str:
+    """Fail unless an exclusion matches the reviewed identity and policy."""
+    review = reviews.get(destination)
+    if review is None:
+        raise ValueError(f"unreviewed DEPS exclusion at {destination}")
+    expected, reason = review
+    actual = dependency_identity(destination, dependency)
+    if exact_revision:
+        if actual != expected:
+            raise ValueError(
+                f"DEPS exclusion changed at {destination}; "
+                f"expected={expected!r}, actual={actual!r}"
+            )
+        return reason
+
+    if (
+        actual.dep_type != expected.dep_type
+        or actual.condition != expected.condition
+    ):
+        raise ValueError(
+            f"DEPS exclusion changed at {destination}; "
+            f"expected={expected!r}, actual={actual!r}"
+        )
+    if actual.dep_type == "git":
+        if actual.repository != expected.repository or not (
+            actual.revision and _VALID_GIT_REV_RE.fullmatch(actual.revision)
+        ):
+            raise ValueError(
+                f"DEPS exclusion changed at {destination}; "
+                f"expected={expected!r}, actual={actual!r}"
+            )
+        return reason
+
+    expected_pkgs = [name for name, _ver in expected.packages]
+    actual_pkgs = [name for name, _ver in actual.packages]
+    if actual_pkgs != expected_pkgs or not all(
+        _VALID_CIPD_VER_RE.fullmatch(ver) for _name, ver in actual.packages
+    ):
+        raise ValueError(
+            f"DEPS exclusion changed at {destination}; "
+            f"expected={expected!r}, actual={actual!r}"
+        )
+    return reason

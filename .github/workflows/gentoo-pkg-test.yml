@@ -1,6 +1,42 @@
 name: Gentoo Package Test
 
 on:
+  workflow_call:
+    inputs:
+      candidate-base:
+        description: Exact base commit of staged Gentoo receiver candidate
+        type: string
+        default: ''
+      candidate-cache-required:
+        description: Require and validate staged md5-dict cache
+        type: boolean
+        default: false
+      candidate-cache-compare:
+        description: Independently regenerate cache entries for diagnostics (opt-in)
+        type: boolean
+        default: false
+      candidate-stage3-image:
+        description: Configured official Gentoo stage3 tag used by staging
+        type: string
+        default: ''
+      candidate-portage-image:
+        description: Configured official Gentoo Portage tag used by staging
+        type: string
+        default: ''
+      candidate-stage3-digest:
+        description: Exact stage3 manifest digest resolved by the staging job for this candidate
+        type: string
+        default: ''
+      candidate-portage-digest:
+        description: Exact Portage manifest digest resolved by the staging job for this candidate
+        type: string
+        default: ''
+      candidate-guru-sha:
+        type: string
+        default: ''
+      candidate-hypro-sha:
+        type: string
+        default: ''
   workflow_dispatch:
   push:
     branches:
@@ -11,8 +47,11 @@ on:
     paths:
       - '**/*.ebuild'
 
+permissions:
+  contents: read
+
 concurrency:
-  group: gentoo-pkg-test-${{ github.ref }}
+  group: gentoo-pkg-test-${{ github.ref }}-${{ inputs.candidate-base != '' && 'candidate' || 'tree' }}
   cancel-in-progress: true
 
 jobs:
@@ -24,12 +63,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.candidate-base || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.candidate-base != ''
+        with:
+          name: gentoo-candidate
+          path: ${{ runner.temp }}/gentoo-candidate
+      - uses: arran4/g2-action@v1.3
+        if: inputs.candidate-base != ''
+      - name: Verify staged receiver candidate
+        if: inputs.candidate-base != '' || inputs.candidate-cache-required || inputs.candidate-cache-compare
+        env:
+          CANDIDATE_BASE: ${{ inputs.candidate-base }}
+          REQUIRE_CACHE: ${{ inputs.candidate-cache-required || inputs.candidate-cache-compare }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_BASE" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$CANDIDATE_BASE" ]]
+          bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" verify "$REQUIRE_CACHE"
 
       - name: Determine changed packages
         id: set-matrix
+        env:
+          CANDIDATE_BASE: ${{ inputs.candidate-base }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ -n "$CANDIDATE_BASE" ]; then
+            [[ "$CANDIDATE_BASE" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$CANDIDATE_BASE" ]] || exit 1
+            CHANGED_FILES=$(git diff --cached --diff-filter=ACMR --name-only)
+            SOURCE_FILES="$CHANGED_FILES"
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
             CHANGED_FILES=$(git diff --diff-filter=ACMR --name-only "origin/${{ github.base_ref }}...HEAD")
             SOURCE_FILES="$CHANGED_FILES"
           elif [ "${{ github.event_name }}" = "push" ]; then
@@ -47,6 +110,78 @@ jobs:
           echo "matrix={\"include\":$MATRIX_JSON}" >> "$GITHUB_OUTPUT"
           echo "Generated matrix: $MATRIX_JSON"
 
+  # Optional independent native comparison for cache-tool/debugging work.
+  # The ordinary receiver validates staged cache and builds packages instead.
+  verify-candidate-cache:
+    needs: prepare
+    if: inputs.candidate-cache-compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.candidate-base }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: gentoo-candidate
+          path: ${{ runner.temp }}/gentoo-candidate
+      - name: Verify exact cache entries against staging-resolved Gentoo environment
+        env:
+          CANDIDATE_BASE: ${{ inputs.candidate-base }}
+          STAGE3_TAG: ${{ inputs.candidate-stage3-image }}
+          PORTAGE_TAG: ${{ inputs.candidate-portage-image }}
+          STAGE3_DIGEST: ${{ inputs.candidate-stage3-digest }}
+          PORTAGE_DIGEST: ${{ inputs.candidate-portage-digest }}
+          GURU_SHA: ${{ inputs.candidate-guru-sha }}
+          HYPRO_SHA: ${{ inputs.candidate-hypro-sha }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_BASE" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$CANDIDATE_BASE" ]]
+          [[ "$STAGE3_TAG" =~ ^gentoo/stage3:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ && "$PORTAGE_TAG" =~ ^gentoo/portage:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]
+          [[ "$STAGE3_DIGEST" =~ ^sha256:[0-9a-f]{64}$ && "$PORTAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          # The caller configures tags, resolves them once while staging, and
+          # passes both manifest digests from that same candidate job. Never
+          # resolve either mutable tag again in independent verification.
+          STAGE3_IMAGE="${STAGE3_TAG%:*}@$STAGE3_DIGEST"
+          PORTAGE_IMAGE="${PORTAGE_TAG%:*}@$PORTAGE_DIGEST"
+          printf 'Candidate base %s; stage3 %s -> %s; portage %s -> %s\n' "$CANDIDATE_BASE" "$STAGE3_TAG" "$STAGE3_IMAGE" "$PORTAGE_TAG" "$PORTAGE_IMAGE"
+          [[ "$GURU_SHA" =~ ^[0-9a-f]{40}$ && "$HYPRO_SHA" =~ ^[0-9a-f]{40}$ ]]
+          candidate="$RUNNER_TEMP/gentoo-candidate"
+          bash scripts/test-pull-packager-candidate.sh "$candidate" --apply-only true
+          for spec in "guru https://github.com/gentoo-mirror/guru.git $GURU_SHA" "hyproverlay https://codeberg.org/hyproverlay/hyproverlay.git $HYPRO_SHA"; do
+            read -r name url commit <<< "$spec"
+            path="$RUNNER_TEMP/masters/$name"
+            mkdir -p "$path"
+            git -C "$path" init -q
+            git -C "$path" fetch --depth 1 "$url" "$commit"
+            git -C "$path" checkout --detach "$commit"
+            [[ "$(git -C "$path" rev-parse HEAD)" == "$commit" ]]
+          done
+          docker pull --platform linux/amd64 "$STAGE3_IMAGE"
+          docker pull --platform linux/amd64 "$PORTAGE_IMAGE"
+          docker create --name cache-portage "$PORTAGE_IMAGE"
+          trap 'docker rm -v cache-portage >/dev/null' EXIT
+          docker run --rm --network none --volumes-from cache-portage:ro \
+            --volume "$GITHUB_WORKSPACE:/var/db/repos/arrans-overlay:ro" \
+            --volume "$RUNNER_TEMP/masters/guru:/var/db/repos/guru:ro" \
+            --volume "$RUNNER_TEMP/masters/hyproverlay:/var/db/repos/hyproverlay:ro" \
+            --volume "$candidate:/candidate:ro" \
+            "$STAGE3_IMAGE" bash -euc '
+              [[ -d /candidate ]]
+              if [[ ! -d /candidate/metadata/md5-cache ]]; then exit 0; fi
+              cache_list=$(mktemp)
+              find /candidate/metadata/md5-cache -type f -print0 > "$cache_list"
+              while IFS= read -r -d "" file; do
+                rel=${file#/candidate/metadata/md5-cache/}
+                [[ "$rel" =~ ^[A-Za-z0-9][A-Za-z0-9_.+-]*/[A-Za-z0-9][A-Za-z0-9_.+-]*$ ]]
+                bash /var/db/repos/arrans-overlay/scripts/test-pull-packager-candidate.sh /var/db/repos/arrans-overlay --verify-native-cache "=$rel"
+              done < "$cache_list"
+              rm -f "$cache_list"
+            '
+
   test-packages:
     needs: prepare
     if: needs.prepare.outputs.matrix != '{"include":[]}'
@@ -60,7 +195,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.candidate-base || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.candidate-base != ''
+        with:
+          name: gentoo-candidate
+          path: ${{ runner.temp }}/gentoo-candidate
+      - name: Materialize verified candidate for native build
+        if: inputs.candidate-base != ''
+        env:
+          REQUIRE_CACHE: ${{ inputs.candidate-cache-required || inputs.candidate-cache-compare }}
+        run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" --apply-only "$REQUIRE_CACHE"
 
       - name: Resolve Gentoo build environment
         id: gentoo-environment
@@ -320,7 +467,20 @@ jobs:
           FAILED_PACKAGES=""
           echo "Running pkgcheck on $PKG"
           CP=$(python3 -c "import portage; print(portage.dep.Atom(\"$PKG\").cp)")
-          if ! pkgcheck scan --net --exit error /var/db/repos/arrans-overlay/${CP}; then
+          PKGCHECK_ARGS=(--net --exit error)
+          if [[ "$CP" == "app-misc/gocdm-bin" ]]; then
+            # The upstream PAM-enabled archives require glibc. Keep the
+            # ebuild's REQUIRED_USE guard; musl is intentionally unsupported.
+            # An overlay cannot mask packages in the master's musl profiles.
+            # Exclude only those profiles for this package's QA scan.
+            musl_profiles=$(awk '$1 ~ /^(amd64|arm64)$/ && $2 ~ /(^|\/)musl(\/|$)/ {print "-" $2}' \
+              /var/db/repos/gentoo/profiles/profiles.desc | paste -sd, -)
+            if [[ -n "$musl_profiles" ]]; then
+              PKGCHECK_ARGS+=(--profiles="-exp,$musl_profiles")
+              echo "GoCDM QA: excluding unsupported musl profiles: $musl_profiles"
+            fi
+          fi
+          if ! pkgcheck scan "${PKGCHECK_ARGS[@]}" "/var/db/repos/arrans-overlay/${CP}"; then
             echo "pkgcheck failed for $PKG"
             FAILED_PACKAGES="$FAILED_PACKAGES $PKG (pkgcheck)"
           fi
@@ -485,14 +645,14 @@ jobs:
           fi
           printf 'Collected %s log files\n' "$(find "$log_root" -type f | wc -l)"
 
-      - name: Upload Gentoo build logs (2 days)
+      - name: Upload Gentoo build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gentoo-build-logs-${{ matrix.cache_id }}
           path: ${{ runner.temp }}/gentoo-build-logs/
           if-no-files-found: warn
-          retention-days: 2
+          retention-days: 1
       - name: Stop active Gentoo build
         if: always()
         run: docker stop gentoo || true

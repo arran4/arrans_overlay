@@ -1,3 +1,5 @@
+import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +12,7 @@ from source_update_utils import (
     drop_inherited_patch_reference,
     inherit_previous_patch_files,
     parse_patch_filename,
+    pr_checks_all_passed,
     refresh_inherited_patch_reference,
 )
 
@@ -374,6 +377,73 @@ class SourceUpdateUtilsTest(unittest.TestCase):
         self.assertTrue(engine.is_legacy)
         self.assertEqual(engine.series, "3.47")
         self.assertEqual(engine.canonical_filename(), "flutter-engine-3.47-gcc-climits-r1.patch")
+
+    def test_pr_checks_all_passed_requires_head_sha_and_expected_workflows(self):
+        head = "a" * 40
+        old = "b" * 40
+        required = ("wf-a.yaml", "wf-b.yaml")
+
+        def make_runner(runs_by_wf, pr_checks):
+            def run_cmd(cmd, **kwargs):
+                if cmd[:3] == ["git", "ls-remote", "--heads"]:
+                    return subprocess.CompletedProcess(cmd, 0, f"{head}\trefs/heads/pr-branch\n")
+                if cmd[:3] == ["gh", "run", "list"]:
+                    wf = cmd[cmd.index("--workflow") + 1]
+                    return subprocess.CompletedProcess(cmd, 0, json.dumps(runs_by_wf.get(wf, [])))
+                if cmd[:3] == ["gh", "pr", "checks"]:
+                    return subprocess.CompletedProcess(cmd, 0, json.dumps(pr_checks))
+                return subprocess.CompletedProcess(cmd, 0, "")
+            return run_cmd
+
+        ok_pr = [{"name": "lint", "bucket": "pass", "state": "SUCCESS"}]
+
+        # Missing required workflow -> False even when pr checks has a green entry.
+        self.assertFalse(pr_checks_all_passed(
+            make_runner({
+                "wf-a.yaml": [{"headSha": head, "status": "completed", "conclusion": "success"}],
+                "wf-b.yaml": [],
+            }, ok_pr),
+            "pr-branch",
+            required_workflows=required,
+        ))
+
+        # Stale SHA pass -> False.
+        self.assertFalse(pr_checks_all_passed(
+            make_runner({
+                "wf-a.yaml": [{"headSha": head, "status": "completed", "conclusion": "success"}],
+                "wf-b.yaml": [{"headSha": old, "status": "completed", "conclusion": "success"}],
+            }, ok_pr),
+            "pr-branch",
+            required_workflows=required,
+        ))
+
+        # Still running or cancelled on head SHA -> False.
+        for bad_run in (
+            {"headSha": head, "status": "in_progress", "conclusion": None},
+            {"headSha": head, "status": "completed", "conclusion": "cancelled"},
+            {"headSha": head, "status": "completed", "conclusion": "failure"},
+        ):
+            self.assertFalse(pr_checks_all_passed(
+                make_runner({
+                    "wf-a.yaml": [{"headSha": head, "status": "completed", "conclusion": "success"}],
+                    "wf-b.yaml": [bad_run],
+                }, ok_pr),
+                "pr-branch",
+                required_workflows=required,
+            ))
+
+        # Latest run on head SHA overrides earlier failure by createdAt -> True.
+        self.assertTrue(pr_checks_all_passed(
+            make_runner({
+                "wf-a.yaml": [{"headSha": head, "status": "completed", "conclusion": "success", "createdAt": "2026-12-08T01:00:00Z"}],
+                "wf-b.yaml": [
+                    {"headSha": head, "status": "completed", "conclusion": "failure", "createdAt": "2026-12-08T00:00:00Z"},
+                    {"headSha": head, "status": "completed", "conclusion": "success", "createdAt": "2026-12-08T02:00:00Z"},
+                ],
+            }, ok_pr),
+            "pr-branch",
+            required_workflows=required,
+        ))
 
 
 if __name__ == "__main__":
