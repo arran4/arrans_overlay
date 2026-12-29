@@ -31,10 +31,10 @@ jobs:
           git -C "$guru" checkout --detach FETCH_HEAD
           test "$(git -C "$guru" rev-parse HEAD)" = 243ae53ecd6e27f0b91249a9ca7bc992cdc9a0b6
           test "$(git -C "$guru" hash-object x11-misc/ly/ly-1.5.0.ebuild)" = 6675410703ccc5d1e6e20d81014e2743baa8ecd5
-          docker pull --platform linux/amd64 gentoo/portage:latest
-          docker pull --platform linux/amd64 gentoo/stage3:latest
-          docker image inspect --format '{{.Id}} {{json .RepoDigests}}' gentoo/portage:latest gentoo/stage3:latest
-          docker create --name ly-proof-portage gentoo/portage:latest
+          docker pull --platform linux/amd64 gentoo/portage@sha256:36b876e7a5997442fc477e06dfcb02e9e071afa0f5b24fe5bef2ec61fe76ebbf
+          docker pull --platform linux/amd64 gentoo/stage3@sha256:b9fdc2fde5005e888c7a1a04bd788c5c92dc542625bd46429e82e83c0ab099e3
+          docker image inspect --format '{{.Id}} {{json .RepoDigests}}' gentoo/portage@sha256:36b876e7a5997442fc477e06dfcb02e9e071afa0f5b24fe5bef2ec61fe76ebbf gentoo/stage3@sha256:b9fdc2fde5005e888c7a1a04bd788c5c92dc542625bd46429e82e83c0ab099e3
+          docker create --name ly-proof-portage gentoo/portage@sha256:36b876e7a5997442fc477e06dfcb02e9e071afa0f5b24fe5bef2ec61fe76ebbf
 
       - name: Native resolver, GURU build/install and package move fixtures
         shell: bash
@@ -49,8 +49,8 @@ jobs:
           printf '%s\n' '[guru]' 'location = /var/db/repos/guru' 'auto-sync = no' > /etc/portage/repos.conf/guru.conf
           # The migration file is read from the candidate mount. The actual
           # resolver needs only GURU and Gentoo, not other overlay packages.
-          printf '%s\n' 'ACCEPT_LICENSE="*"' 'GENTOO_MIRRORS=""' 'EMERGE_DEFAULT_OPTS="${EMERGE_DEFAULT_OPTS} --usepkg --getbinpkg"' >> /etc/portage/make.conf
-          printf '%s\n' '=x11-misc/ly-1.5.0::guru ~amd64' '=dev-lang/zig-bin-0.17.1 ~amd64' > /etc/portage/package.accept_keywords/ly-proof
+          printf '%s\n' 'GENTOO_MIRRORS=""' 'EMERGE_DEFAULT_OPTS="${EMERGE_DEFAULT_OPTS} --usepkg --getbinpkg"' >> /etc/portage/make.conf
+          printf '%s\n' '=x11-misc/ly-1.5.0::guru ~amd64' '=dev-lang/zig-bin-0.17.1 ~amd64' '=app-misc/brightnessctl-0.5.1::guru ~amd64' > /etc/portage/package.accept_keywords/ly-proof
           printf '%s\n' '=x11-misc/ly-1.5.0::guru X' > /etc/portage/package.use/ly-proof
           test -z "$(portageq best_version / x11-misc/ly)"
           test -z "$(portageq best_version / sys-apps/ly)"
@@ -129,7 +129,7 @@ jobs:
             --volume "$RUNNER_TEMP/guru:/var/db/repos/guru:ro" \
             --volume "$GITHUB_WORKSPACE:/candidate:ro" \
             --volume "$RUNNER_TEMP/ly-proof.sh:/ly-proof.sh:ro" \
-            gentoo/stage3:latest bash /ly-proof.sh
+            gentoo/stage3@sha256:b9fdc2fde5005e888c7a1a04bd788c5c92dc542625bd46429e82e83c0ab099e3 bash /ly-proof.sh
       - name: Clean proof resources
         if: always()
         run: docker rm -v ly-proof-portage || true
