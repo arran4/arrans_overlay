@@ -51,7 +51,7 @@ jobs:
           # resolver needs only GURU and Gentoo, not other overlay packages.
           printf '%s\n' 'GENTOO_MIRRORS=""' 'EMERGE_DEFAULT_OPTS="${EMERGE_DEFAULT_OPTS} --usepkg --getbinpkg"' >> /etc/portage/make.conf
           printf '%s\n' '=x11-misc/ly-1.5.0::guru ~amd64' '=dev-lang/zig-bin-0.17.1 ~amd64' '=app-misc/brightnessctl-0.5.1::guru ~amd64' > /etc/portage/package.accept_keywords/ly-proof
-          printf '%s\n' '=x11-misc/ly-1.5.0::guru X' > /etc/portage/package.use/ly-proof
+          printf '%s\n' '=x11-misc/ly-1.5.0::guru X' '=media-libs/libglvnd-1.7.0::gentoo X' > /etc/portage/package.use/ly-proof
           test -z "$(portageq best_version / x11-misc/ly)"
           test -z "$(portageq best_version / sys-apps/ly)"
           echo '=== Synthetic VDB package move checks using installed Portage ==='
