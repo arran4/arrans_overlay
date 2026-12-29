@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 1a97b37edf27146fcea663568c630230217695e7
+#   commit: 167bb7ae09e7aa139e63b8ac0ad90e1c47f96aee
 #   workflow: .github/workflows/app-misc-anytype-to-linkwarden-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -14,6 +14,7 @@ SRC_URI+=" -> ${P}-anytype-to-linkwarden_${PV}_linux_amd64.tar.gz  )   arm64? "
 SRC_URI+="(   "
 SRC_URI+="https://github.com/arran4/anytype-to-linkwarden/releases/download/v0.1.1/anytype-to-linkwarden_0.1.1_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-anytype-to-linkwarden_${PV}_linux_arm64.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="unknown"
 SLOT="0"
