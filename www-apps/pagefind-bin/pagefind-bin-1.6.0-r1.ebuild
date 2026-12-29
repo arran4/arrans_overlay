@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: adfea4b3e6ad3864909b7f2e3d368eb3aac81b91
+#   commit: e7d65588ff3aa6402ab97ff60457f1b960dc7b9b
 #   workflow: .github/workflows/www-apps-pagefind-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -22,6 +22,7 @@ SRC_URI+="arm64? (   "
 SRC_URI+="https://github.com/CloudCannon/pagefind/releases/download/v1.6.0/pagefind_extended-v1.6.0-aarch64-unknown-linux-musl.tar.gz "
 SRC_URI+=" -> ${P}-pagefind_extended-v1.6.0-aarch64-unknown-linux-musl.tar.gz  "
 SRC_URI+=")  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="MIT License"
 SLOT="0"
