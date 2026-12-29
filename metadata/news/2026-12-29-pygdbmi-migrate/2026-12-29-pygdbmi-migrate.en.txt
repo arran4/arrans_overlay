@@ -1,0 +1,29 @@
+Title: Pygdbmi moved to Gentoo
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-29
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: dev-python/pygdbmi
+
+Gentoo supplies pygdbmi 0.11.0.0. The local copy is retired in
+favour of the official package, which uses the same upstream
+version, correct MIT licence and a GDB dependency.
+
+The package atom is unchanged. Review the repository change:
+
+  emerge --ask --pretend --verbose dev-python/pygdbmi::gentoo
+
+The Gentoo ebuild revision is lower than the former overlay
+revision; the upstream version is the same. After checking the
+resolution, explicitly select the Gentoo repository to replace
+an installed overlay copy:
+
+  emerge --ask --oneshot dev-python/pygdbmi::gentoo
+
+Gentoo supports Python 3.12 through 3.15. The overlay's ESP-IDF
+and esp-coredump currently support Python 3.12 through 3.14.
+Independent users requiring Python 3.10 or 3.11 should review
+their requirements before switching; the official ebuild does
+not provide those targets.
+
+This does not retire esp-pylib, ESP-IDF or other dependencies.
