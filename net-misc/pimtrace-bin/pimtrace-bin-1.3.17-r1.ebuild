@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 1b69dd1b21f52e1cc34ebb763f82a3a6a8bef4c9
+#   commit: e7206627f5f09d48d8bb65472a08fbd6f45408cc
 #   workflow: .github/workflows/net-misc-pimtrace-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -13,6 +13,7 @@ SRC_URI+="https://github.com/arran4/pimtrace/releases/download/v1.3.17/pimtrace_
 SRC_URI+=" -> ${P}-pimtrace_${PV}_linux_amd64.tar.gz  )   arm64? (   "
 SRC_URI+="https://github.com/arran4/pimtrace/releases/download/v1.3.17/pimtrace_1.3.17_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-pimtrace_${PV}_linux_arm64.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="Other"
 SLOT="0"
