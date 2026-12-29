@@ -1,78 +1,135 @@
-name: Workflow Checks
+name: Ly 1.5.0 native migration proof (temporary branch)
 
 on:
   push:
-    paths:
-      - '.github/workflows/**'
-      - '.github/scripts/determine_packages.py'
-      - '.github/scripts/test_determine_packages.py'
-      - '.github/scripts/gentoo_emerge_progress.py'
-      - '.github/scripts/test_gentoo_emerge_progress.py'
-      - '.github/scripts/test_caelestia_update_workflow.py'
-      - 'scripts/workflow_m3shapes_pin_test.sh'
-      - 'scripts/test_workflow_kgithub_notify.sh'
-      - 'scripts/restore_manifests.sh'
-      - 'scripts/test_manifest_restore.sh'
-      - 'scripts/test_workflow_concurrency.sh'
-      - 'scripts/test_workflow_concurrency_fixtures.sh'
-      - 'scripts/test_refresh_workflows_diff.sh'
-      - 'scripts/update_klookup_source.py'
-      - 'scripts/test_update_klookup_source.py'
-  pull_request:
-    paths:
-      - '.github/workflows/**'
-      - '.github/scripts/determine_packages.py'
-      - '.github/scripts/test_determine_packages.py'
-      - '.github/scripts/gentoo_emerge_progress.py'
-      - '.github/scripts/test_gentoo_emerge_progress.py'
-      - '.github/scripts/test_caelestia_update_workflow.py'
-      - 'scripts/workflow_m3shapes_pin_test.sh'
-      - 'scripts/test_workflow_kgithub_notify.sh'
-      - 'scripts/restore_manifests.sh'
-      - 'scripts/test_manifest_restore.sh'
-      - 'scripts/test_workflow_concurrency.sh'
-      - 'scripts/test_workflow_concurrency_fixtures.sh'
-      - 'scripts/test_refresh_workflows_diff.sh'
-      - 'scripts/update_klookup_source.py'
-      - 'scripts/test_update_klookup_source.py'
+    branches: ["proof/ly-guru-1098-20261229"]
+    paths: [".github/workflows/workflow-checks.yml"]
+
+permissions:
+  contents: read
 
 jobs:
-  actionlint:
+  native-proof:
+    if: github.ref == 'refs/heads/proof/ly-guru-1098-20261229'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - name: Download actionlint
-        id: get_actionlint
-        run: bash <(curl https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
-      - name: Check workflow files
-        # GitHub supports concurrency.queue (May 2026), but rhysd/actionlint
-        # currently rejects it: https://github.com/rhysd/actionlint/issues/657
-        # Remove this narrow exception once actionlint supports the key.
-        run: ./actionlint -color -ignore 'unexpected key "queue" for "concurrency" section' -ignore 'action is too old' -ignore 'SC2016' -ignore 'SC2028' -ignore 'SC2034' -ignore 'SC2086' -ignore 'SC2196' -ignore 'SC2015' -ignore 'SC2001' -ignore 'SC2129' -ignore 'SC2181'
-
-  test-scripts:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Test package matrix helper
-        run: python3 .github/scripts/test_determine_packages.py
-      - name: Test Gentoo emerge progress summarizer
-        run: python3 .github/scripts/test_gentoo_emerge_progress.py
-      - name: Test KLookup source updater
-        # PR Checks already discovers this test on main pushes and PRs targeting main.
-        if: (github.event_name != 'push' || github.ref != 'refs/heads/main') && (github.event_name != 'pull_request' || github.base_ref != 'main')
-        run: python3 -m unittest discover -s scripts -p 'test_update_klookup_source.py'
-      - name: Test workflow concurrency fixture cases
-        run: ./scripts/test_workflow_concurrency_fixtures.sh
-      - name: Test refresh workflow diff filtering
-        run: bash scripts/test_refresh_workflows_diff.sh
-      - name: Test workflow concurrency groups (manual only)
-        run: ./scripts/test_workflow_concurrency.sh manual
-      - name: Test Caelestia updater safeguards
-        run: python3 .github/scripts/test_caelestia_update_workflow.py
-      - name: Test workflow M3Shapes pin extractor
+        with:
+          ref: 80025a3dd8d664552698167c873ad7d315128174
+          persist-credentials: false
+      - name: Fetch exact GURU and resolve disposable Gentoo images
+        shell: bash
         run: |
-          ./scripts/workflow_m3shapes_pin_test.sh
-          bash scripts/test_workflow_kgithub_notify.sh
-      - name: Test Manifest restoration logic
-        run: ./scripts/test_manifest_restore.sh
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 80025a3dd8d664552698167c873ad7d315128174
+          test "$(cat profiles/updates/4Q-2026)" = 'move sys-apps/ly x11-misc/ly'
+          test ! -e sys-apps/ly
+          guru="$RUNNER_TEMP/guru"
+          git init -q "$guru"
+          git -C "$guru" fetch --depth 1 https://github.com/gentoo-mirror/guru.git 243ae53ecd6e27f0b91249a9ca7bc992cdc9a0b6
+          git -C "$guru" checkout --detach FETCH_HEAD
+          test "$(git -C "$guru" rev-parse HEAD)" = 243ae53ecd6e27f0b91249a9ca7bc992cdc9a0b6
+          test "$(git -C "$guru" hash-object x11-misc/ly/ly-1.5.0.ebuild)" = 6675410703ccc5d1e6e20d81014e2743baa8ecd5
+          docker pull --platform linux/amd64 gentoo/portage:latest
+          docker pull --platform linux/amd64 gentoo/stage3:latest
+          docker image inspect --format '{{.Id}} {{json .RepoDigests}}' gentoo/portage:latest gentoo/stage3:latest
+          docker create --name ly-proof-portage gentoo/portage:latest
+
+      - name: Native resolver, GURU build/install and package move fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat >"$RUNNER_TEMP/ly-proof.sh" <<'INNER'
+          #!/bin/bash
+          set -euo pipefail
+          echo '=== Configure isolated stage3; no host service changes ==='
+          mkdir -p /etc/portage/repos.conf /etc/portage/package.accept_keywords /etc/portage/package.use
+          printf '%s\n' '[gentoo]' 'location = /var/db/repos/gentoo' 'auto-sync = no' > /etc/portage/repos.conf/gentoo.conf
+          printf '%s\n' '[guru]' 'location = /var/db/repos/guru' 'auto-sync = no' > /etc/portage/repos.conf/guru.conf
+          # The migration file is read from the candidate mount. The actual
+          # resolver needs only GURU and Gentoo, not other overlay packages.
+          printf '%s\n' 'ACCEPT_LICENSE="*"' 'GENTOO_MIRRORS=""' 'EMERGE_DEFAULT_OPTS="${EMERGE_DEFAULT_OPTS} --usepkg --getbinpkg"' >> /etc/portage/make.conf
+          printf '%s\n' '=x11-misc/ly-1.5.0::guru ~amd64' '=dev-lang/zig-bin-0.17.1 ~amd64' > /etc/portage/package.accept_keywords/ly-proof
+          printf '%s\n' '=x11-misc/ly-1.5.0::guru X' > /etc/portage/package.use/ly-proof
+          test -z "$(portageq best_version / x11-misc/ly)"
+          test -z "$(portageq best_version / sys-apps/ly)"
+          echo '=== Synthetic VDB package move checks using installed Portage ==='
+          python3 - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          import portage
+
+          update = Path('/candidate/profiles/updates/4Q-2026').read_text().split()
+          assert update == ['move', 'sys-apps/ly', 'x11-misc/ly']
+
+          def fixture(root, cpv, repository):
+              category,pf = cpv.split('/')
+              path = Path(root)/'var/db/pkg'/category/pf
+              path.mkdir(parents=True)
+              for name,data in {
+                  'CATEGORY':category, 'PF':pf, 'EAPI':'8',
+                  'SLOT':'0', 'repository':repository,
+                  'USE':'X', 'COUNTER':'1', 'BUILD_TIME':'1',
+                  'CONTENTS':'obj /usr/bin/ly synthetic 1',
+              }.items():
+                  (path/name).write_text(data+'\n')
+              (path/(pf+'.ebuild')).write_text('EAPI=8\nSLOT=0\n')
+
+          for scenario in ('old-only', 'both-different-version', 'destination-version-collision'):
+              with TemporaryDirectory(prefix='ly-vdb-') as root:
+                  fixture(root,'sys-apps/ly-1.0.3','arrans-overlay')
+                  if scenario=='both-different-version':
+                      fixture(root,'x11-misc/ly-1.5.0','guru')
+                  if scenario=='destination-version-collision':
+                      fixture(root,'x11-misc/ly-1.0.3','guru')
+                  trees = portage.create_trees(config_root='/',target_root=root+'/')
+                  vardb = trees[root+'/']['vartree'].dbapi
+                  src = Path(root)/'var/db/pkg/sys-apps/ly-1.0.3'
+                  dst = Path(root)/'var/db/pkg/x11-misc/ly-1.0.3'
+                  vardb.move_ent(update, repo_match=lambda repo: repo=='arrans-overlay')
+                  if scenario=='destination-version-collision':
+                      assert src.exists() and dst.exists()
+                      assert (dst/'repository').read_text().strip()=='guru'
+                      print('PASS',scenario,'leaves source and destination intact; manual conflict resolution required')
+                  else:
+                      assert not src.exists() and dst.exists()
+                      assert (dst/'CATEGORY').read_text().strip()=='x11-misc'
+                      assert (dst/'CONTENTS').read_text().strip()=='obj /usr/bin/ly synthetic 1'
+                      if scenario=='both-different-version':
+                          assert (Path(root)/'var/db/pkg/x11-misc/ly-1.5.0/repository').read_text().strip()=='guru'
+                      print('PASS',scenario,'native Portage move preserved metadata')
+          PY
+          echo '=== Explicit native resolver ==='
+          emerge --pretend --verbose --autounmask=n '=x11-misc/ly-1.5.0::guru'
+          # Prefer binary Zig toolchain; retain normal source builds for Ly.
+          emerge --oneshot --verbose --autounmask=n '=dev-lang/zig-bin-0.17.1'
+          emerge --oneshot --verbose --autounmask=n --usepkg-exclude=x11-misc/ly '=x11-misc/ly-1.5.0::guru'
+          test "$(portageq best_version / x11-misc/ly)" = x11-misc/ly-1.5.0
+          test "$(cat /var/db/pkg/x11-misc/ly-1.5.0/repository)" = guru
+          grep -w X /var/db/pkg/x11-misc/ly-1.5.0/USE
+          echo '=== Installed package file inventory and linkage ==='
+          test -x /usr/bin/ly
+          test -s /etc/ly/config.ini
+          test -x /etc/ly/setup.sh
+          test -x /etc/ly/startup.sh
+          test -f /etc/ly/lang/en.ini
+          test -f /etc/pam.d/ly
+          test -f /etc/pam.d/ly-autologin
+          test -x /etc/init.d/ly
+          test -f /usr/lib/systemd/system/ly@.service || test -f /lib/systemd/system/ly@.service
+          test -f /usr/lib/systemd/system/ly-kmsconvt@.service || test -f /lib/systemd/system/ly-kmsconvt@.service
+          grep -E '^(obj|sym) .*ly' /var/db/pkg/x11-misc/ly-1.5.0/CONTENTS
+          ldd /usr/bin/ly | tee /tmp/ly-ldd.txt
+          ! grep -q 'not found' /tmp/ly-ldd.txt
+          echo 'PASS: clean source install, package files/linkage, synthetic VDB moves; interactive login and real config migration NOT tested.'
+          INNER
+          docker run --rm --platform linux/amd64 \
+            --volumes-from ly-proof-portage:ro \
+            --volume "$RUNNER_TEMP/guru:/var/db/repos/guru:ro" \
+            --volume "$GITHUB_WORKSPACE:/candidate:ro" \
+            --volume "$RUNNER_TEMP/ly-proof.sh:/ly-proof.sh:ro" \
+            gentoo/stage3:latest bash /ly-proof.sh
+      - name: Clean proof resources
+        if: always()
+        run: docker rm -v ly-proof-portage || true
