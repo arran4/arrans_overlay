@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: dc0841aad6a8d7ee6b6e6238be14cd329c86ed14
+#   commit: 72453c3888435c7892f73ab742ed84f5f60d1208
 #   workflow: .github/workflows/app-misc-tuios-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -18,6 +18,7 @@ SRC_URI+="https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios
 SRC_URI+=" -> ${P}-tuios_${PV}_Linux_arm64.tar.gz  )   x86? (   "
 SRC_URI+="https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Linux_i386.tar.gz "
 SRC_URI+=" -> ${P}-tuios_${PV}_Linux_i386.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="MIT License"
 SLOT="0"
