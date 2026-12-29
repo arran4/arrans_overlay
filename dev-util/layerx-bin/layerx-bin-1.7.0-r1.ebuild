@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: d493dd4a430e15894e4412acecde5bc7628b371c
+#   commit: 82d446bdf8647fc1d5269f35cc90ede3ce1942b4
 #   workflow: .github/workflows/dev-util-layerx-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -14,6 +14,7 @@ SRC_URI+="https://github.com/deveshctl/layerx/releases/download/v1.7.0/layerx_li
 SRC_URI+=" -> ${P}-layerx_linux_amd64.tar.gz  )   arm64? (   "
 SRC_URI+="https://github.com/deveshctl/layerx/releases/download/v1.7.0/layerx_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-layerx_linux_arm64.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="MIT"
 SLOT="0"
