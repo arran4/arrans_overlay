@@ -47,7 +47,7 @@ jobs:
           GENERATED_DIR="$RUNNER_TEMP/generated-workflows"
           echo "GENERATED_DIR=$GENERATED_DIR" >> "$GITHUB_ENV"
           mkdir -p "$GENERATED_DIR"
-          "$builder_dir/overlay_workflow_builder_generator" generate workflows -input-file current.config -output-dir "$GENERATED_DIR"
+          "$builder_dir/overlay_workflow_builder_generator" generate workflows -input-file current.config -output-dir "$GENERATED_DIR" --upstream-only
 
       - name: Check generated workflows
         shell: bash
