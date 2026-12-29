@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 362aac6fa55fb359054987b899fb61ac64cb0ee7
+#   commit: e19d6bbd0a88b5dc0829a2530e734aad1612cc65
 #   workflow: .github/workflows/app-misc-dua-cli-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -17,6 +17,7 @@ SRC_URI+=" -> ${P}-dua-v3.2.0-arm-unknown-linux-gnueabihf.tar.gz  )   arm64? ( "
 SRC_URI+="  "
 SRC_URI+="https://github.com/Byron/dua-cli/releases/download/v3.2.0/dua-v3.2.0-aarch64-unknown-linux-musl.tar.gz "
 SRC_URI+=" -> ${P}-dua-v3.2.0-aarch64-unknown-linux-musl.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="MIT License"
 SLOT="0"
