@@ -9,22 +9,39 @@ Display-If-Installed: x11-misc/ly
 GURU maintains Ly under x11-misc/ly. The local sys-apps/ly
 package is retired. Portage package updates move the atom.
 
-The newer package uses a different Zig slot and an X USE
-flag, and installs templated systemd and OpenRC services.
-Preserve /etc/ly and the existing PAM and service config.
-
-Before the move, confirm another working console or remote
-login is available. Record the active Ly services and
-getty configuration. Review the prospective replacement:
+The newer package uses Zig 0.17 rather than 0.13 and an
+optional X USE flag. Keep X enabled if your sessions need it.
+It also depends on brightnessctl, which may need an explicit
+keyword in GURU. Review dependencies rather than globally
+allowing unstable packages:
 
   emerge --ask --pretend --verbose x11-misc/ly::guru
 
-Check and reconcile the new PAM and config files and service
-names before deliberately changing the active display manager.
-The GURU package includes ly@.service and ly-kmsconvt@.service
-on systemd. Keep X support enabled if your sessions require it.
+If both old and new atoms are installed, check installed
+versions, slots and file ownership before accepting any
+removal. A same-version destination collision is not resolved
+by the package move; neither installed entry is overwritten.
+
+The new version is not a drop-in display manager replacement.
+Before updating, confirm a working recovery console or remote
+login, back up /etc/ly and preserve existing PAM and service
+configuration. Record your active display-manager and getty
+units and their TTYs.
+
+On systemd the old ly.service and display-manager.service
+alias are replaced by the templated ly@.service (default tty2)
+and ly-kmsconvt@.service, using an autovt alias. The OpenRC
+service now defaults to tty2 rather than reading the old tty
+setting. If using a different TTY, review and set it explicitly.
+
+Compare the installed configuration (including any protected
+config updates) with your prior settings. The old wsetup.sh
+and xsetup.sh are replaced by setup.sh and startup.sh. PAM
+now includes optional keyring and session integrations, and
+a separate ly-autologin service. Leave automatic login disabled
+unless you deliberately want it. Preserve your PAM restrictions.
 
 Do not automatically enable, disable or restart any service.
-Test login and a recovery console first. If the migration
-fails, restore the previous package and saved configuration
-from the recovery session.
+Test the intended login and a separate recovery console first.
+If the migration fails, restore the previous package and saved
+configuration from the recovery session.
