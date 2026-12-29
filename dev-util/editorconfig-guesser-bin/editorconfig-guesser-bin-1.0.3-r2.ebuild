@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 1b69dd1b21f52e1cc34ebb763f82a3a6a8bef4c9
+#   commit: c3798cef6557c496d9965fb70928eb446070c464
 #   workflow: .github/workflows/dev-util-editorconfig-guesser-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -15,6 +15,7 @@ SRC_URI+="https://github.com/arran4/editorconfig-guesser/releases/download/v1.0.
 SRC_URI+=" -> ${P}-ecguess_${PV}_linux_armv7.tar.gz  )   arm64? (   "
 SRC_URI+="https://github.com/arran4/editorconfig-guesser/releases/download/v1.0.3/ecguess_1.0.3_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-ecguess_${PV}_linux_arm64.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="MIT License"
 SLOT="0"
