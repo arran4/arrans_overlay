@@ -1,0 +1,10 @@
+DEFINED_PHASES=compile configure install
+DESCRIPTION=g2 Gentoo Tools
+EAPI=8
+HOMEPAGE=https://arran4.github.io/g2/
+KEYWORDS=~amd64 ~arm ~arm64
+LICENSE=GPL-2
+RESTRICT=strip test
+SLOT=0
+SRC_URI=amd64? ( https://github.com/arran4/g2/releases/download/v0.0.117/g2_0.0.117_linux_amd64.tar.gz -> g2_0.0.117_linux_amd64.tar.gz ) arm? ( https://github.com/arran4/g2/releases/download/v0.0.117/g2_0.0.117_linux_armv6.tar.gz -> g2_0.0.117_linux_armv6.tar.gz ) arm64? ( https://github.com/arran4/g2/releases/download/v0.0.117/g2_0.0.117_linux_arm64.tar.gz -> g2_0.0.117_linux_arm64.tar.gz )
+_md5_=1b86e959c16e67e913898e922b469eaf
