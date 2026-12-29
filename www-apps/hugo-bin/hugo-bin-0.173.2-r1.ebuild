@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: ae634740c35fc44a06f699cedffe5dd9526d6874
+#   commit: ee6785cd30a92bbc1e6399736fb159c104baa7c6
 #   workflow: .github/workflows/www-apps-hugo-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -22,6 +22,7 @@ SRC_URI+=" -> ${P}-hugo_${PV}_linux-arm64.tar.gz  )  )   arm64? ( extended? (  "
 SRC_URI+=" "
 SRC_URI+="https://github.com/gohugoio/hugo/releases/download/v0.173.2/hugo_extended_0.173.2_linux-arm64.tar.gz "
 SRC_URI+=" -> ${P}-hugo_extended_${PV}_linux-arm64.tar.gz  )  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="Apache-2.0"
 SLOT="0"
