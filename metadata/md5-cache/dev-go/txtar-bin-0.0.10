@@ -1,0 +1,10 @@
+DEFINED_PHASES=compile configure install
+DESCRIPTION=txtar enhanced and with a cli tool
+EAPI=8
+HOMEPAGE=https://pkg.go.dev/github.com/arran4/txtar
+KEYWORDS=~amd64 ~arm64
+LICENSE=BSD
+RESTRICT=strip
+SLOT=0
+SRC_URI=amd64? ( https://github.com/arran4/txtar/releases/download/v0.0.10/txtar_0.0.10_linux_amd64.tar.gz -> txtar_0.0.10_linux_amd64.tar.gz ) arm64? ( https://github.com/arran4/txtar/releases/download/v0.0.10/txtar_0.0.10_linux_arm64.tar.gz -> txtar_0.0.10_linux_arm64.tar.gz )
+_md5_=88f915f04e0b2c3154b5fd779a1b67e7

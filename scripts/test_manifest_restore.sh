@@ -149,6 +149,30 @@ setup_last_ebuild_removed() {
   echo "same" > "$snap/app-misc/pkg/Manifest"
 }
 
+# Binary packages can use versioned symlinks to a shared recipe.
+setup_symlink_ebuild() {
+  local repo="$1"
+  local snap="$2"
+  setup_modified_bytes_restored "$repo" "$snap"
+  mv "$repo/app-misc/pkg/pkg-1.ebuild" "$repo/app-misc/pkg/pkg.template"
+  ln -s pkg.template "$repo/app-misc/pkg/pkg-1.ebuild"
+}
+
+setup_dangling_ebuild() {
+  local repo="$1"
+  local snap="$2"
+  setup_symlink_ebuild "$repo" "$snap"
+  rm "$repo/app-misc/pkg/pkg.template"
+}
+
+setup_directory_ebuild_link() {
+  local repo="$1"
+  local snap="$2"
+  setup_last_ebuild_removed "$repo" "$snap"
+  mkdir "$repo/app-misc/pkg/not-a-recipe"
+  ln -s not-a-recipe "$repo/app-misc/pkg/pkg-1.ebuild"
+}
+
 setup_git_missing() {
   local repo="$1"
   local snap="$2"
@@ -196,6 +220,9 @@ run_test_case "added Manifest rejected" setup_added_manifest 1 "dedupe added new
 run_test_case "missing Manifest rejected" setup_missing_manifest 1 "dedupe deleted Manifest file: app-misc/pkg/Manifest"
 run_test_case "entire package removed rejected" setup_entire_package_removed 1 "dedupe deleted package dir: app-misc/pkg"
 run_test_case "last ebuild removed rejected" setup_last_ebuild_removed 1 "dedupe deleted all ebuilds in package: app-misc/pkg"
+run_test_case "symlink-only ebuild package preserved" setup_symlink_ebuild 0 "" false assert_bytes_restored
+run_test_case "dangling ebuild link rejected" setup_dangling_ebuild 1 "dedupe deleted all ebuilds in package: app-misc/pkg"
+run_test_case "directory ebuild link rejected" setup_directory_ebuild_link 1 "dedupe deleted all ebuilds in package: app-misc/pkg"
 run_test_case "nonzero dedupe exact-byte restore failure" setup_modified_bytes_restored 1 "dedupe command failed." true assert_bytes_restored
 run_test_case "missing .git rejected" setup_git_missing 1 "Not a valid git repository worktree or broken git metadata"
 run_test_case "bare .git rejected" setup_git_bare 1 "Not a valid git repository worktree or broken git metadata"

@@ -1,0 +1,30 @@
+Title: Ly display manager moves to GURU
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-29
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: sys-apps/ly
+Display-If-Installed: x11-misc/ly
+
+GURU maintains Ly under x11-misc/ly. The local sys-apps/ly
+package is retired. Portage package updates move the atom.
+
+The newer package uses a different Zig slot and an X USE
+flag, and installs templated systemd and OpenRC services.
+Preserve /etc/ly and the existing PAM and service config.
+
+Before the move, confirm another working console or remote
+login is available. Record the active Ly services and
+getty configuration. Review the prospective replacement:
+
+  emerge --ask --pretend --verbose x11-misc/ly::guru
+
+Check and reconcile the new PAM and config files and service
+names before deliberately changing the active display manager.
+The GURU package includes ly@.service and ly-kmsconvt@.service
+on systemd. Keep X support enabled if your sessions require it.
+
+Do not automatically enable, disable or restart any service.
+Test login and a recovery console first. If the migration
+fails, restore the previous package and saved configuration
+from the recovery session.

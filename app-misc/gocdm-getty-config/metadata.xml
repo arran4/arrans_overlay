@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>gentoo@arran4.com</email>
+		<name>Arran Ubels</name>
+	</maintainer>
+	<upstream>
+		<remote-id type="github">arran4/arrans_overlay</remote-id>
+	</upstream>
+	<use>
+		<flag name="getty">Install GoCDM systemd getty drop-ins for tty1 through tty5, leaving tty6 and serial consoles unchanged</flag>
+	</use>
+</pkgmetadata>

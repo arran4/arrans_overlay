@@ -1,0 +1,2 @@
+# Local USE flag descriptions for tools that consume the profile index.
+app-misc/gocdm-getty-config:getty - Install GoCDM systemd getty drop-ins for tty1 through tty5, leaving tty6 and serial consoles unchanged

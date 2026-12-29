@@ -20,7 +20,7 @@ from flutter_release_spec import FlutterReleaseSpec
 
 
 ROOT = SCRIPTS.parent
-FLUTTER_OLD = ROOT / "dev-lang/flutter/flutter-3.47.2-r1.ebuild"
+FLUTTER_OLD = ROOT / "dev-lang/flutter/flutter-3.47.2-r2.ebuild"
 ENGINE_OLD = ROOT / "dev-libs/flutter-engine/flutter-engine-3.47.2-r1.ebuild"
 
 
@@ -111,6 +111,13 @@ class FlutterReleasePipelineTest(unittest.TestCase):
             self.assertIn('FLUTTER_DART_SDK_VERSION="3.13.7"', flutter_text)
             self.assertIn('FLUTTER_RELEASE_DATE="2026-10-23T19:02:25.384067Z"', flutter_text)
             self.assertIn('~dev-libs/flutter-engine-3.47.8', flutter_text)
+            self.assertEqual(
+                flutter_text.count('\t>=virtual/dart-3.13.7:=\n\t<virtual/dart-3.14.0\n'), 1,
+            )
+            self.assertEqual(
+                flutter_text.count('\t>=virtual/dart-3.13.7\n\t<virtual/dart-3.14.0\n'), 1,
+            )
+            self.assertNotIn('\tvirtual/dart\n', flutter_text)
             self.assertIn('"dartSdkVersion": "${FLUTTER_DART_SDK_VERSION}"', flutter_text)
             self.assertIn('"frameworkCommitDate": "${FLUTTER_FRAMEWORK_COMMIT_DATE}"', flutter_text)
             self.assertIn('"engineCommitDate": "${FLUTTER_ENGINE_COMMIT_DATE}"', flutter_text)
@@ -124,11 +131,48 @@ class FlutterReleasePipelineTest(unittest.TestCase):
                           engine_ebuild.read_text())
             self.assertIn(f'SDK_REV="{spec.dart_revision}"',
                           engine_ebuild.read_text())
+            self.assertIn(
+                '\t>=virtual/dart-3.13.7\n\t<virtual/dart-3.14.0\n',
+                engine_ebuild.read_text(),
+            )
+            self.assertNotIn('\tvirtual/dart\n', engine_ebuild.read_text())
 
             pin_check.validate_generated_ebuilds(
                 flutter_ebuild, spec.version, spec.framework_revision,
                 spec.engine_revision, spec.dart_revision, spec.dart_sdk_version,
             )
+
+    def test_dart_compatibility_bounds(self):
+        from flutter_release_spec import dart_compatibility_bounds
+        self.assertEqual(
+            dart_compatibility_bounds("3.14.2", "^3.13.0-0"),
+            ("3.14.2", "3.15.0"),
+        )
+        self.assertEqual(
+            dart_compatibility_bounds("3.14.2", ">=3.14.0-0 <3.14.9"),
+            ("3.14.2", "3.14.9"),
+        )
+        with self.assertRaises(ValueError):
+            dart_compatibility_bounds("3.13.7", "^3.14.0-0")
+
+    def test_selected_generator_release_restores_all_globals(self):
+        orig = (
+            engine_generator.FLUTTER_VERSION,
+            engine_generator.FLUTTER_ENGINE_REV,
+            engine_generator.DART_REVISION,
+        )
+        with pin_check.selected_generator_release("3.50.2", "e" * 40, "d" * 40):
+            self.assertEqual(engine_generator.FLUTTER_VERSION, "3.50.2")
+            self.assertEqual(engine_generator.FLUTTER_ENGINE_REV, "e" * 40)
+            self.assertEqual(engine_generator.DART_REVISION, "d" * 40)
+        self.assertEqual(
+            (
+                engine_generator.FLUTTER_VERSION,
+                engine_generator.FLUTTER_ENGINE_REV,
+                engine_generator.DART_REVISION,
+            ),
+            orig,
+        )
 
     def test_check_rejects_stale_identity_outside_generated_blocks(self):
         spec = release_3_47_8()
@@ -263,6 +307,31 @@ class FlutterReleasePipelineTest(unittest.TestCase):
             # Legacy workflows lacking inputs are dispatched without -f flutter_version
             for cmd in commands:
                 self.assertNotIn("-f", cmd)
+
+            # Recoverable dispatch only runs missing workflows for remote head SHA.
+            sha = "c" * 40
+            dispatched_cmds = []
+            def recoverable_run(cmd, **kwargs):
+                if cmd[:3] == ["git", "ls-remote", "--heads"]:
+                    return updater.subprocess.CompletedProcess(cmd, 0, f"{sha}\trefs/heads/branch-foo\n")
+                if cmd[:3] == ["gh", "run", "list"]:
+                    wf = cmd[cmd.index("--workflow") + 1]
+                    if wf == "flutter-engine-dart-pin-regression.yaml":
+                        return updater.subprocess.CompletedProcess(
+                            cmd, 0, json.dumps([{"headSha": sha, "status": "in_progress", "conclusion": None}])
+                        )
+                    return updater.subprocess.CompletedProcess(cmd, 0, "[]")
+                dispatched_cmds.append(cmd)
+                return updater.subprocess.CompletedProcess(cmd, 0, "")
+
+            with patch.object(updater, "run_cmd", side_effect=recoverable_run):
+                dispatched = updater.trigger_release_validation(
+                    "branch-foo", "3.47.8", repo_root=Path(tmp), force=False
+                )
+            self.assertEqual(
+                dispatched,
+                ["dev-libs-flutter-engine-source-test.yaml", "dev-lang-flutter-source-test.yaml"],
+            )
 
     def test_e2e_refresh_historical_branch_simulation(self):
         """Simulate refreshing an older PR branch that has old generator scripts without --release-spec."""
