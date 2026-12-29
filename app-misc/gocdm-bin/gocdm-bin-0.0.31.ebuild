@@ -21,7 +21,7 @@ S="${WORKDIR}"
 LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="~amd64 ~arm64"
-RESTRICT="strip mirror"
+RESTRICT="strip"
 RDEPEND="
 	elibc_glibc? ( sys-libs/glibc )
 	sys-libs/pam

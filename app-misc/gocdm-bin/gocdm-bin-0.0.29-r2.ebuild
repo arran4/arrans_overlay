@@ -1,1 +1,0 @@
-gocdm-bin.template

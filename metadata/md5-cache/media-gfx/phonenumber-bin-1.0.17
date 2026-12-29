@@ -1,0 +1,10 @@
+DEFINED_PHASES=compile configure install
+DESCRIPTION=Nokia keypad simulator and multi-tap encoding generator
+EAPI=8
+HOMEPAGE=https://github.com/arran4/phonenumber
+KEYWORDS=~amd64 ~arm64
+LICENSE=GPL-3
+RESTRICT=strip test
+SLOT=0
+SRC_URI=amd64? ( https://github.com/arran4/phonenumber/releases/download/v1.0.17/phonenumber_1.0.17_linux_amd64.tar.gz -> phonenumber_1.0.17_linux_amd64.tar.gz ) arm64? ( https://github.com/arran4/phonenumber/releases/download/v1.0.17/phonenumber_1.0.17_linux_arm64.tar.gz -> phonenumber_1.0.17_linux_arm64.tar.gz )
+_md5_=8d418a1f7fb80226e4ff65b0567546d5
