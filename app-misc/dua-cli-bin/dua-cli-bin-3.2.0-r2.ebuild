@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: e19d6bbd0a88b5dc0829a2530e734aad1612cc65
+#   commit: 24e1dd4f05d021a5bba646be91bc4c406f07bee2
 #   workflow: .github/workflows/app-misc-dua-cli-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
