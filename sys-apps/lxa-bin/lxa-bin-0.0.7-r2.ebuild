@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 97f3f8958a87630c95c11c3d07df6a79cf2f7d08
+#   commit: 597fc9bc27185fbb5c247a764536be0f2dd983c6
 #   workflow: .github/workflows/sys-apps-lxa-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
