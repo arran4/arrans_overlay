@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 09e4278d18432dbc0efb592ca672c9103d6965be
+#   commit: ecb99f70b900838168609b325ec3713fa0135fde
 #   workflow: .github/workflows/dev-vcs-git-tag-inc-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
