@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: c2ebec79a5777e4ea4cd8379a7e2bab02955bf57
+#   commit: 9a33593e1ee24124df82adabdfafaa597596d4da
 #   workflow: .github/workflows/media-sound-go-playerctl-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -15,6 +15,7 @@ SRC_URI+="https://github.com/arran4/go-playerctl/releases/download/v0.0.23/go-pl
 SRC_URI+=" -> ${P}-go-playerctl_${PV}_linux_amd64.tar.gz  )   arm64? (   "
 SRC_URI+="https://github.com/arran4/go-playerctl/releases/download/v0.0.23/go-playerctl_0.0.23_linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-go-playerctl_${PV}_linux_arm64.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="LGPL-3"
 SLOT="0"
