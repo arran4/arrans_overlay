@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 75ac8c69efb19ff406869b307079ec621d5e89df
+#   commit: f7621b8e92cce6caa6e375f375a98546ab496e84
 #   workflow: .github/workflows/app-misc-superfile-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
