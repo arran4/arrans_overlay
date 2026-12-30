@@ -1,0 +1,114 @@
+Subject: [PATCH] feat(lock): extend upstream facial provider selection with Gaze
+
+--- a/README.md
++++ b/README.md
+@@ -240,6 +240,20 @@
+ > - `utilities`: `gameMode.*`, `toasts.*`, `vpn.*`
+ >
+ > </details>
++
++### Facial authentication
++
++The lock screen supports `"Howdy"`, `"Visage"`, `"Gaze"`, and `"None"`
++as `lock.faceAuthProvider`. Gaze requires the `gaze` executable,
++`pam_gaze.so`, and a running `gazed` service. Password and fingerprint
++authentication remain independent. To disable facial authentication,
++set `enableFaceAuth` to false or select `"None"`.
++
++For configurations from Caelestia 2.5, migrate the renamed keys
++`enableHowdy` → `enableFaceAuth`,
++`facialProvider` → `faceAuthProvider` (capitalized provider names),
++`maxHowdyTries` → `maxFaceAuthTries`, and
++`triggerHowdyOnWake` → `triggerFaceAuthOnWake`.
+
+ ### Example configuration
+
+--- /dev/null
++++ b/assets/pam.d/gaze
+@@ -0,0 +1,3 @@
++#%PAM-1.0
++
++auth    required    pam_gaze.so
+--- a/modules/lock/Pam.qml
++++ b/modules/lock/Pam.qml
+@@ -29,6 +29,10 @@
+         switch (GlobalConfig.lock.faceAuthProvider) {
+         case FaceAuthProvider.Visage:
+             return "visage";
++        case FaceAuthProvider.Gaze:
++            return "gaze";
++        case FaceAuthProvider.None:
++            return "";
+         case FaceAuthProvider.Howdy:
+         default:
+             return "howdy";
+@@ -155,9 +159,13 @@
+     ManualPamContext {
+         id: face
+
+-        config: root.faceAuthProvider
+-        availCommand: ["sh", "-c", `command -v ${root.faceAuthProvider}`]
+-        enabled: GlobalConfig.lock.enableFaceAuth
++        config: root.faceAuthProvider || "howdy"
++        availCommand: root.faceAuthProvider === "gaze"
++            ? ["sh", "-c", "command -v gaze >/dev/null && systemctl is-active --quiet gazed"]
++            : root.faceAuthProvider
++            ? ["sh", "-c", `command -v ${root.faceAuthProvider}`]
++            : ["false"]
++        enabled: GlobalConfig.lock.enableFaceAuth && root.faceAuthProvider !== ""
+         maxTries: GlobalConfig.lock.maxFaceAuthTries
+     }
+
+--- a/plugin/src/Caelestia/Config/enums.hpp
++++ b/plugin/src/Caelestia/Config/enums.hpp
+@@ -26,7 +26,7 @@
+ ENUM(TemperatureUnit, Auto, Celsius, Fahrenheit, Kelvin)
+ ENUM(DataUnit, Binary, Decimal)
+ ENUM(ClockFormat, Auto, TwelveHour, TwentyFourHour)
+-ENUM(FaceAuthProvider, Howdy, Visage)
++ENUM(FaceAuthProvider, Howdy, Visage, Gaze, None)
+ ENUM(WallpaperTransition,
+     // clang-format off
+     ChromaticBloom,
+--- a/plugin/src/Caelestia/Config/lockconfig.hpp
++++ b/plugin/src/Caelestia/Config/lockconfig.hpp
+@@ -21,6 +21,39 @@
+     CONFIG_GLOBAL_PROPERTY(bool, triggerFaceAuthOnWake, true)
+     CONFIG_PROPERTY(bool, hideNotifs, false)
+     CONFIG_GLOBAL_PROPERTY(bool, enableSessionControls, false)
++
++public:
++    bool syncJson(const QJsonValue& json, QList<settings::Diagnostic>& diagnostics) override {
++        if (!json.isObject())
++            return ObjectNode::syncJson(json, diagnostics);
++
++        auto migrated = json.toObject();
++        const auto rename = [&migrated](const QString& oldKey, const QString& newKey) {
++            if (!migrated.contains(oldKey))
++                return;
++            const auto value = migrated.take(oldKey);
++            if (!migrated.contains(newKey))
++                migrated.insert(newKey, value);
++        };
++        rename(QStringLiteral("enableHowdy"), QStringLiteral("enableFaceAuth"));
++        rename(QStringLiteral("maxHowdyTries"), QStringLiteral("maxFaceAuthTries"));
++        rename(QStringLiteral("triggerHowdyOnWake"), QStringLiteral("triggerFaceAuthOnWake"));
++
++        const auto oldProvider = QStringLiteral("facialProvider");
++        const auto newProvider = QStringLiteral("faceAuthProvider");
++        if (migrated.contains(oldProvider)) {
++            const auto value = migrated.take(oldProvider).toString().toLower();
++            if (!migrated.contains(newProvider)) {
++                if (value == QStringLiteral("howdy"))
++                    migrated.insert(newProvider, QStringLiteral("Howdy"));
++                else if (value == QStringLiteral("gaze"))
++                    migrated.insert(newProvider, QStringLiteral("Gaze"));
++                else
++                    migrated.insert(newProvider, QStringLiteral("None"));
++            }
++        }
++        return ObjectNode::syncJson(migrated, diagnostics);
++    }
+ };
+
+ } // namespace caelestia::shell::config

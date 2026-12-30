@@ -1,0 +1,39 @@
+Subject: [PATCH] fix: rebuild the idle inhibitor window on monitor hotplug
+
+--- a/daemons/IdleInhibit.qml
++++ b/daemons/IdleInhibit.qml
+@@ -16,14 +16,31 @@
+         target: RuntimeState
+     }
+
+-    IdleInhibitor {
+-        enabled: RuntimeState.inhibitIdle
+-        window: PanelWindow {
++    LazyLoader {
++        id: winLoader
++
++        active: Quickshell.screens.length > 0
++
++        PanelWindow {
+             implicitWidth: 0
+             implicitHeight: 0
+             color: "transparent"
+             mask: Region {}
+         }
++    }
++
++    Connections {
++        function onScreensChanged(): void {
++            winLoader.active = false;
++            winLoader.active = Quickshell.screens.length > 0;
++        }
++
++        target: Quickshell
++    }
++
++    IdleInhibitor {
++        enabled: RuntimeState.inhibitIdle
++        window: winLoader.item
+     }
+
+     IpcHandler {

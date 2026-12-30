@@ -1,0 +1,32 @@
+Subject: [PATCH] build: explicitly include remaining direct Qt types
+
+--- a/plugin/src/Caelestia/Services/lyriccandidate.hpp
++++ b/plugin/src/Caelestia/Services/lyriccandidate.hpp
+@@ -2,6 +2,7 @@
+
+ #include <qobject.h>
+ #include <qqmlintegration.h>
++#include <qstring.h>
+
+ #include "config/enums.hpp"
+
+--- a/plugin/src/Caelestia/Services/lyrics.hpp
++++ b/plugin/src/Caelestia/Services/lyrics.hpp
+@@ -4,6 +4,7 @@
+ #include <qjsonobject.h>
+ #include <qnetworkaccessmanager.h>
+ #include <qnetworkreply.h>
++#include <qpointer.h>
+ #include <qtimer.h>
+
+ #include "lyriccandidate.hpp"
+--- a/plugin/src/Caelestia/Services/storage.hpp
++++ b/plugin/src/Caelestia/Services/storage.hpp
+@@ -7,6 +7,7 @@
+ #include <qpointer.h>
+ #include <qqmlintegration.h>
+ #include <qqmllist.h>
++#include <qstringlist.h>
+ #include <qvariant.h>
+
+ #include "diskinfo.hpp"
