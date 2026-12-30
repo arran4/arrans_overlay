@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: f7ec6ab43685d6d66d1aca1b6574985f4286452f
+#   commit: c8525dda3dbe016267b521208c6ab4880ec33585
 #   workflow: .github/workflows/app-admin-ejson-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
