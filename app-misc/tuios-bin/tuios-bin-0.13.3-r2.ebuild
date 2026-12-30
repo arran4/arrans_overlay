@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 72453c3888435c7892f73ab742ed84f5f60d1208
+#   commit: d14a7686601eeb770dcf1e108984141d6babd6ec
 #   workflow: .github/workflows/app-misc-tuios-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
