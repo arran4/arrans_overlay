@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 488efa54377ec392eae7961e5e9aba411b759c35
+#   commit: 58e4c7e9d544ed4206910d6b9984982710aa7fe1
 #   workflow: .github/workflows/app-admin-arrans-overlay-workflow-builder-bin-up
 #             date.yaml
 EAPI=8

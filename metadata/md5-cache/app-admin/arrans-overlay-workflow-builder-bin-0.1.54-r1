@@ -6,4 +6,4 @@ LICENSE=unknown
 RESTRICT=mirror
 SLOT=0
 SRC_URI=amd64? ( https://github.com/arran4/arrans_overlay_workflow_builder/releases/download/v0.1.54/arrans_overlay_workflow_builder_0.1.54_linux_amd64.tar.gz -> arrans-overlay-workflow-builder-bin-0.1.54-arrans_overlay_workflow_builder_0.1.54_linux_amd64.tar.gz )
-_md5_=6f2d88496f950884957d59bf332231b4
+_md5_=7b7107d7098501a3d4a037134f407ab1
