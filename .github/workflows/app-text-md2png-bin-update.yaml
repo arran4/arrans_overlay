@@ -1,4 +1,4 @@
-# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.53 Github Binary Release current.config 2026-12-29 00:40:26.420164653 +1100 AEDT m=+0.005609538
+# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.54 Github Binary Release current.config 2026-12-29 22:17:05.242651394 +1100 AEDT m=+0.003651627
 
 name: app-text/md2png-bin update
 
@@ -65,6 +65,29 @@ jobs:
           KEYWORDS: "~amd64 ~arm ~arm64"
         run: |
           ebuild_dir="./${{ env.ecn }}/${{ env.epn }}"
+          set -e
+          # Preserve the package as it was before this generation step.
+          generation_backup=$(mktemp -d)
+          if [ -d "$ebuild_dir" ]; then
+            cp -a "$ebuild_dir" "$generation_backup/package"
+          fi
+          finish_generation() {
+            rc=$?
+            if [ "$rc" -eq 0 ] && [ -f "$generation_backup/outputs" ]; then
+              cat "$generation_backup/outputs" >> "$GITHUB_OUTPUT" || rc=$?
+            fi
+            if [ "$rc" -ne 0 ]; then
+              # A candidate failure must not leave earlier writes or partial DIST facts.
+              if ! rm -rf -- "$ebuild_dir" ||
+                 { [ -d "$generation_backup/package" ] && ! cp -a "$generation_backup/package" "$ebuild_dir"; }; then
+                echo "Package restoration failed; retained snapshot: $generation_backup" >&2
+                exit 1
+              fi
+            fi
+            rm -rf -- "$generation_backup"
+            exit "$rc"
+          }
+          trap finish_generation EXIT
           mkdir -p "$ebuild_dir"
           metadata_file="${ebuild_dir}/metadata.xml"
           g2 metadata -m "gentoo@arran4.com:Arran Ubels:person" -u "github:arran4/md2png" "$metadata_file"
@@ -74,25 +97,25 @@ jobs:
           for tag in $tags; do
             version="${tag#v}"
             if [ "${version}" = "${tag}" ]; then
-                echo "$version == $tag so there is no v removed skipping"
+                echo "SKIPPED_UNSUPPORTED_RELEASE: $version == $tag so there is no v removed skipping"
                 continue
             fi
             # shellcheck disable=SC2034
             originalVersion="${version}"
             if ! echo "${version}" | grep -E '^([0-9]+)\.([0-9]+)(\.([0-9]+))?(-r[0-9]+)?((_)(alpha|beta|rc|p)[0-9]*)*$'; then
-                echo "tag / $version doesn't match regexp; skipping"
+                echo "SKIPPED_UNSUPPORTED_RELEASE: tag / $version doesn't match regexp; skipping"
                 continue
             fi
             # shellcheck disable=SC2001
             releaseType="$(echo "${version}" | sed -n 's/^[^_]\+_\(alpha\|beta\|rc\|p[0-9]*\).*$/\1/p')"
             if [[ ! -v releaseTypes[${releaseType:=release}] ]]; then
                 if [[ -v releaseTypes[release] ]]; then
-                  echo "Already have a newer main release: ${releaseTypes[release]}"
+                  echo "SKIPPED_SUPERSEDED_RELEASE: Already have a newer main release: ${releaseTypes[release]}"
                   continue
                 fi
                 releaseTypes[${releaseType:=release}]="${version}"
             else
-                echo "Already have a newer ${releaseType:=release} release: ${releaseTypes[${releaseType:=release}]}"
+                echo "SKIPPED_SUPERSEDED_RELEASE: Already have a newer ${releaseType:=release} release: ${releaseTypes[${releaseType:=release}]}"
                 continue
             fi
             candidate_dir=$(mktemp -d "${RUNNER_TEMP}/g2-candidate.XXXXXX")
@@ -152,6 +175,10 @@ jobs:
                     local current_line=""
                     local pending_after_space=""
                     for tok in "${tokens[@]}"; do
+                        if [ $((${#current_line} + ${#pending_after_space} + ${#tok})) -gt $max_chunk ] && [ -n "$current_line" ]; then
+                            printf "%s%s\"\n" "$prefix" "$current_line"
+                            current_line=""
+                        fi
                         if [ $((${#current_line} + ${#pending_after_space} + ${#tok})) -le $max_chunk ]; then
                             if [ "$tok" = " " ]; then
                                 current_line="${current_line}${pending_after_space} "
@@ -159,58 +186,22 @@ jobs:
                             else
                                 pending_after_space="${pending_after_space}${tok}"
                             fi
-                        else
-                            if [ -n "$current_line" ]; then
-                                printf "%s%s\"\n" "$prefix" "$current_line"
-                                current_line=""
-                                if [ $((${#pending_after_space} + ${#tok})) -le $max_chunk ]; then
-                                    if [ "$tok" = " " ]; then
-                                        current_line="${pending_after_space} "
-                                        pending_after_space=""
-                                    else
-                                        pending_after_space="${pending_after_space}${tok}"
-                                    fi
-                                else
-                                    if [ "$label" = "SRC_URI" ]; then
-                                        if [ "$tok" = " " ]; then
-                                            printf "%s%s \"\n" "$prefix" "$pending_after_space"
-                                            pending_after_space=""
-                                            current_line=""
-                                        else
-                                            pending_after_space="${pending_after_space}${tok}"
-                                        fi
-                                    else
-                                        if [ -n "$pending_after_space" ]; then
-                                            printf "%s%s\"\n" "$prefix" "$pending_after_space"
-                                        fi
-                                        if [ "$tok" = " " ]; then
-                                            current_line=" "
-                                            pending_after_space=""
-                                        else
-                                            pending_after_space="$tok"
-                                        fi
-                                    fi
-                                fi
+                        elif [ "$label" = "SRC_URI" ]; then
+                            if [ "$tok" = " " ]; then
+                                printf "%s%s \"\n" "$prefix" "$pending_after_space"
+                                pending_after_space=""
                             else
-                                if [ "$label" = "SRC_URI" ]; then
-                                    if [ "$tok" = " " ]; then
-                                        printf "%s%s \"\n" "$prefix" "$pending_after_space"
-                                        pending_after_space=""
-                                        current_line=""
-                                    else
-                                        pending_after_space="${pending_after_space}${tok}"
-                                    fi
-                                else
-                                    if [ -n "$pending_after_space" ]; then
-                                        printf "%s%s\"\n" "$prefix" "$pending_after_space"
-                                    fi
-                                    if [ "$tok" = " " ]; then
-                                        current_line=" "
-                                        pending_after_space=""
-                                    else
-                                        pending_after_space="$tok"
-                                    fi
-                                fi
+                                pending_after_space="${pending_after_space}${tok}"
+                            fi
+                        else
+                            if [ -n "$pending_after_space" ]; then
+                                printf "%s%s\"\n" "$prefix" "$pending_after_space"
+                            fi
+                            if [ "$tok" = " " ]; then
+                                current_line=" "
+                                pending_after_space=""
+                            else
+                                pending_after_space="$tok"
                             fi
                         fi
                     done
@@ -317,17 +308,21 @@ jobs:
               } > "$tmp_ebuild_file"
               if ! install_result=$(g2 ebuild install --from "$tmp_ebuild_file" --to . --atom "${{ env.ecn }}/${{ env.epn }}" --mode apply --cache-mode none --format json); then
                   rm -rf -- "$candidate_dir"
-                  echo "$install_result"
-                  # A partial write or unstructured failure is not safe to publish.
-                  jq -e 'type == "object" and (.apply_report.dirty != true)' <<< "$install_result" >/dev/null || exit 1
-                  continue
+                  if jq -e '.validation_status == "passed" and .manifest_status == "error"' <<< "$install_result" >/dev/null; then
+                      echo "FAILED_RELEASE_ASSET: G2 Manifest reconciliation failed for $tag" >&2
+                  else
+                      echo "FAILED_CANDIDATE: G2 install failed for $tag" >&2
+                  fi
+                  echo "$install_result" >&2
+                  exit 1
               fi
               rm -rf -- "$candidate_dir"
-              action=$(jq -er '.action | select(. == "create" or . == "revision" or . == "unchanged")' <<< "$install_result")
-              if [ "$action" = unchanged ]; then
+              outcome=$(jq -er 'select(.action == "create" or .action == "revision" or .action == "unchanged") | .status | select(. == "changed" or . == "unchanged")' <<< "$install_result")
+              if [ "$outcome" = unchanged ]; then
+                  echo "NO_CHANGE: $tag matches existing ebuild"
                   continue
               fi
-              echo "generated_tag=${tag}" >> $GITHUB_OUTPUT
+              echo "generated_tag=${tag}" >> "$generation_backup/outputs"
           done
 
       - name: Deduplicate ebuilds
