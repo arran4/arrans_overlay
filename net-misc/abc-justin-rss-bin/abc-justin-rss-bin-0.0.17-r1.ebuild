@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: fcdc732f8245f3bbaf4ac3f84d8eb5b09f953c70
+#   commit: d2576a9b4d7a5f5936423f83ae5407f680ff83d2
 #   workflow: .github/workflows/net-misc-abc-justin-rss-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -16,6 +16,7 @@ SRC_URI+="https://github.com/arran4/abc-justin-rss/releases/download/v0.0.17/abc
 SRC_URI+=" -> ${P}-abcjustinrss_${PV}_linux_arm64.tar.gz  )   x86? (   "
 SRC_URI+="https://github.com/arran4/abc-justin-rss/releases/download/v0.0.17/abcjustinrss_0.0.17_linux_386.tar.gz "
 SRC_URI+=" -> ${P}-abcjustinrss_${PV}_linux_386.tar.gz  )  "
+RESTRICT="mirror"
 LICENSE=""
 LICENSE+="GPL-3"
 SLOT="0"
