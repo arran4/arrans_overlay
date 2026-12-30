@@ -6,4 +6,4 @@ LICENSE=unknown
 RESTRICT=mirror
 SLOT=0
 SRC_URI=amd64? ( https://github.com/arran4/anytype-to-linkwarden/releases/download/v0.1.1/anytype-to-linkwarden_0.1.1_linux_amd64.tar.gz -> anytype-to-linkwarden-bin-0.1.1-anytype-to-linkwarden_0.1.1_linux_amd64.tar.gz ) arm64? ( https://github.com/arran4/anytype-to-linkwarden/releases/download/v0.1.1/anytype-to-linkwarden_0.1.1_linux_arm64.tar.gz -> anytype-to-linkwarden-bin-0.1.1-anytype-to-linkwarden_0.1.1_linux_arm64.tar.gz )
-_md5_=5f2006b8aaf1b81f837222f82417f5c0
+_md5_=2e2d8327f93f88ee83d0206df7e5d355
