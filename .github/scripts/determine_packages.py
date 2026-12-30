@@ -25,6 +25,8 @@ FLUTTER_PACKAGES = {
     "virtual/dart",
 }
 EXPENSIVE_SOURCE_PACKAGES = {
+    # Epic DEB requires an unusually slow WebKitGTK dependency source build.
+    "games-util/epic-games-launcher",
     "dev-lang/flutter",
     "dev-libs/flutter-engine",
 }
