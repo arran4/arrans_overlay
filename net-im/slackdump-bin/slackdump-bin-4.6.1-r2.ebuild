@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 9f532462c3994207fe541ea8b87e9dd0302d5f1a
+#   commit: c5d172374a2109782b915f312d9aa97076ef30ca
 #   workflow: .github/workflows/net-im-slackdump-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
