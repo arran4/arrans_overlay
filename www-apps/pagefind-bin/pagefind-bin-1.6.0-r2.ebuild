@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: e7d65588ff3aa6402ab97ff60457f1b960dc7b9b
+#   commit: 7844e2c79e63b2ad0bf40ae03ac69903e124ae0f
 #   workflow: .github/workflows/www-apps-pagefind-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
