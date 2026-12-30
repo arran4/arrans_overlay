@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 82d446bdf8647fc1d5269f35cc90ede3ce1942b4
+#   commit: 0f416c90f02935a406ce0411a9c9867e29e330aa
 #   workflow: .github/workflows/dev-util-layerx-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
