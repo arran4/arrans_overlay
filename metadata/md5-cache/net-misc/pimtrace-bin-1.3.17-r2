@@ -6,4 +6,4 @@ LICENSE=Other
 RESTRICT=mirror
 SLOT=0
 SRC_URI=amd64? ( https://github.com/arran4/pimtrace/releases/download/v1.3.17/pimtrace_1.3.17_linux_amd64.tar.gz -> pimtrace-bin-1.3.17-pimtrace_1.3.17_linux_amd64.tar.gz ) arm64? ( https://github.com/arran4/pimtrace/releases/download/v1.3.17/pimtrace_1.3.17_linux_arm64.tar.gz -> pimtrace-bin-1.3.17-pimtrace_1.3.17_linux_arm64.tar.gz )
-_md5_=02a96fc6f1a3e35f5ba56c3b6479cc4a
+_md5_=be0969c25986f5f072146606736fb06a
