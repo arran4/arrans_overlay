@@ -4,22 +4,34 @@ import json
 import os
 import re
 import subprocess
+import tempfile
+from pathlib import Path
+
+from determine_packages import DEDICATED_RELATED_PACKAGES
 
 
-HELPER = ".github/scripts/determine_packages.py"
+HELPER = Path(__file__).resolve().with_name("determine_packages.py")
 
 
-def run_helper(paths, source_paths=None):
+def run_helper(paths, source_paths=None, existing_paths=(), deleted_paths=()):
     env = os.environ.copy()
-    env["CHANGED_FILES"] = " ".join(paths)
-    env["SOURCE_FILES"] = " ".join(paths if source_paths is None else source_paths)
-    result = subprocess.run(
-        ["python3", HELPER],
-        check=True,
-        capture_output=True,
-        text=True,
-        env=env,
-    )
+    env["CHANGED_FILES"] = "\n".join(paths)
+    env["SOURCE_FILES"] = "\n".join(paths if source_paths is None else source_paths)
+    with tempfile.TemporaryDirectory() as tmp:
+        for path in set(paths) | set(existing_paths):
+            if not path.endswith(".ebuild") or path in deleted_paths:
+                continue
+            file = Path(tmp) / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        result = subprocess.run(
+            ["python3", str(HELPER)],
+            cwd=tmp,
+            check=True,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
     matrix = json.loads(result.stdout)
     assert all(
         set(entry) in (
@@ -119,6 +131,60 @@ assert [item["package"] for item in multi_font] == [
 ]
 assert len({item["cache_id"] for item in multi_font}) == 2
 
+# A related edit selects only surviving versions of the same package.
+existing = [
+    "app-misc/example/example-1.0.ebuild",
+    "app-misc/example/example-2.0-r1.ebuild",
+    "app-misc/unrelated/unrelated-1.0.ebuild",
+]
+for related in ("Manifest", "metadata.xml", "files/config.patch", "files/nested/old.patch"):
+    matrix = run_helper([f"app-misc/example/{related}"], existing_paths=existing)
+    assert [item["package"] for item in matrix] == [
+        "=app-misc/example-1.0", "=app-misc/example-2.0-r1"
+    ]
+    assert all(item["source_target"] == (related != "metadata.xml") for item in matrix)
+
+# Normal ebuild+Manifest updates retain exactly the directly changed target,
+# whereas changing a shared FILESDIR asset may affect retained recipes.
+matrix = run_helper([
+    existing[1], "app-misc/example/Manifest", "app-misc/example/metadata.xml",
+], existing_paths=existing)
+assert [item["package"] for item in matrix] == ["=app-misc/example-2.0-r1"]
+assert matrix[0]["source_target"] is True
+matrix = run_helper([existing[1], "app-misc/example/files/config.patch"], existing_paths=existing)
+assert len(matrix) == 2 and all(item["source_target"] for item in matrix)
+
+# Delete-only recipes (including their accompanying Manifest cleanup) must
+# not enqueue a nonexistent atom. A deleted auxiliary file is still tested.
+assert run_helper([existing[0]], deleted_paths=[existing[0]]) == []
+assert run_helper([existing[0], "app-misc/example/Manifest"], existing_paths=existing, deleted_paths=[existing[0]]) == []
+assert run_helper(["app-misc/deleted/Manifest"]) == []
+assert run_helper(["metadata/md5-cache/app-misc/example-1.0", "Manifest"], existing_paths=existing) == []
+matrix = run_helper([
+    existing[0], "app-misc/example/files/deleted.patch",
+], existing_paths=existing, deleted_paths=[existing[0]])
+assert [item["package"] for item in matrix] == ["=app-misc/example-2.0-r1"]
+
+# Related paths in the Dart/Flutter graphs are covered by the dedicated
+# integration workflows. Keep direct ebuild selection unchanged.
+dart = "dev-lang/dart/dart-3.14.0.ebuild"
+assert run_helper(["dev-lang/dart/files/shared.patch"], existing_paths=[dart]) == []
+assert [item["package"] for item in run_helper([dart, "dev-lang/dart/files/shared.patch"])] == ["=dev-lang/dart-3.14.0"]
+assert run_helper(["dev-lang/flutter-bin/Manifest"], existing_paths=["dev-lang/flutter-bin/flutter-bin-3.50.0.ebuild"]) == []
+
+# Every exclusion must remain covered by a dedicated integration PR trigger.
+dedicated_workflows = (
+    "dev-lang-dart-source-test.yaml",
+    "dev-lang-flutter-source-test.yaml",
+    "dev-lang-flutter-bin-test.yaml",
+    "dev-libs-flutter-engine-source-test.yaml",
+)
+dedicated_paths = "\n".join(
+    (Path(".github/workflows") / name).read_text() for name in dedicated_workflows
+)
+for package in DEDICATED_RELATED_PACKAGES:
+    assert f"- '{package}/**'" in dedicated_paths, f"Missing dedicated path trigger: {package}"
+
 # The workflow prefers binaries globally while forcing only directly changed
 # targets to source, retaining normal fallback and targeted autounmasking.
 with open(".github/workflows/gentoo-pkg-test.yml", encoding="utf-8") as workflow_file:
@@ -181,6 +247,9 @@ assert "timeout-minutes: 360" in workflow
 assert "timeout-minutes: ${{ matrix.step_timeout || 240 }}" in workflow
 assert "\n  schedule:\n" not in workflow
 assert workflow.count("- '**/*.ebuild'") == 2
+for related_path in ("**/Manifest", "**/metadata.xml", "**/files/**"):
+    assert workflow.count(f"- '{related_path}'") == 2
+assert workflow.count("--no-renames --diff-filter=ACMD --name-only") == 3
 assert "- '.github/workflows/gentoo-pkg-test.yml'" not in workflow
 assert "- '.github/scripts/determine_packages.py'" not in workflow
 assert workflow.count("actions/cache/restore@v5") == 1
