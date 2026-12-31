@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 0c5aaa9d12dd80f28ca0bb44ed0ee972bbb384c8
+#   commit: 00121d23945b0f833ee6cc4b5f2a986a8a2fd6de
 #   workflow: .github/workflows/dev-util-ast-grep-bin-update.yaml
 EAPI=8
 DESCRIPTION=""

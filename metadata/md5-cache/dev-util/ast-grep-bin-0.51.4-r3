@@ -6,4 +6,4 @@ LICENSE=MIT
 RESTRICT=mirror
 SLOT=0
 SRC_URI=amd64? ( https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-x86_64-unknown-linux-gnu.zip -> ast-grep-bin-0.51.4-app-x86_64-unknown-linux-gnu.zip ) arm64? ( https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-aarch64-unknown-linux-gnu.zip -> ast-grep-bin-0.51.4-app-aarch64-unknown-linux-gnu.zip )
-_md5_=c5959e8ef3ba6a64319015640392a253
+_md5_=bf4619b7970005a45ac6b821db981dff
