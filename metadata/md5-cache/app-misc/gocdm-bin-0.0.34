@@ -1,0 +1,11 @@
+DEFINED_PHASES=install postinst pretend setup
+DESCRIPTION=Terminal-based Linux session selector and PAM-aware login manager
+EAPI=8
+HOMEPAGE=https://github.com/arran4/gocdm
+KEYWORDS=~amd64 ~arm64
+LICENSE=GPL-2
+RDEPEND=elibc_glibc? ( sys-libs/glibc ) sys-libs/pam
+RESTRICT=strip
+SLOT=0
+SRC_URI=amd64? ( https://github.com/arran4/gocdm/releases/download/v0.0.34/gocdm_0.0.34_linux_amd64.tar.gz -> gocdm-bin-0.0.34-gocdm_0.0.34_linux_amd64.tar.gz ) arm64? ( https://github.com/arran4/gocdm/releases/download/v0.0.34/gocdm_0.0.34_linux_arm64.tar.gz -> gocdm-bin-0.0.34-gocdm_0.0.34_linux_arm64.tar.gz )
+_md5_=ee1f8f9376b44d1fad3000d6e52ee96d
