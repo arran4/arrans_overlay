@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 67f3cdda6b037f3114218c27e8a745d4aea9cfcc
+#   commit: 04fde936e02e9229a6a19c3900c1a3793a13c84e
 #   workflow: .github/workflows/dev-go-goreleaser-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -22,7 +22,7 @@ SRC_URI+="https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/gor
 SRC_URI+=" -> ${P}-goreleaser_Linux_i386.tar.gz  )  "
 RESTRICT="mirror"
 LICENSE=""
-LICENSE+="MIT License"
+LICENSE+="MIT"
 SLOT="0"
 KEYWORDS="~amd64 ~arm ~arm64 ~ppc64 ~x86"
 IUSE=""
