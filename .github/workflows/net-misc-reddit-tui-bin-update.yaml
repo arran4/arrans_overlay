@@ -1,4 +1,4 @@
-# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.54 Github Binary Release current.config 2026-12-29 22:17:05.242651394 +1100 AEDT m=+0.003651627
+# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.54 Github Binary Release current.config 2026-12-29 22:27:13.296643734 +1100 AEDT m=+0.003919568
 
 name: net-misc/reddit-tui-bin update
 
@@ -59,7 +59,7 @@ jobs:
         env:
           DESCRIPTION: "A lightweight terminal application for browsing Reddit from your command line."
           HOMEPAGE: "https://github.com/tonymajestro/reddit-tui"
-          LICENSE: "MIT License"
+          LICENSE: "MIT"
           KEYWORDS: "~amd64 ~arm64"
         run: |
           ebuild_dir="./${{ env.ecn }}/${{ env.epn }}"
