@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 9758dfd9c368f939a6e527f850a22d96bc760bae
+#   commit: 31aba7c162a5231ba7b8da9097086cbf182bfe5c
 #   workflow: .github/workflows/dev-vcs-git-credential-oauth-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -20,7 +20,7 @@ SRC_URI+="https://github.com/hickford/git-credential-oauth/releases/download/v0.
 SRC_URI+=" -> ${P}-git-credential-oauth_${PV}_linux_386.tar.gz  )  "
 RESTRICT="mirror"
 LICENSE=""
-LICENSE+="MIT License"
+LICENSE+="Apache-2.0"
 SLOT="0"
 KEYWORDS="~amd64 ~arm64 ~x86"
 IUSE=""
