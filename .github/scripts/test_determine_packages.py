@@ -145,7 +145,14 @@ assert package_emerge is not None
 assert "set -euxo pipefail" not in workflow
 assert "set -euo pipefail" in workflow
 assert 'emerge "$@" >"$log_file" 2>&1 || rc=$?' in workflow
-assert workflow.count("run_emerge ") == 10
+assert workflow.count("run_emerge ") == 8
+assert "run_emerge sync-guru" not in workflow
+assert "run_emerge sync-hyproverlay" not in workflow
+assert '--volume "$RUNNER_TEMP/masters/guru:/var/db/repos/guru:ro"' in workflow
+assert '--volume "$RUNNER_TEMP/masters/hyproverlay:/var/db/repos/hyproverlay:ro"' in workflow
+assert "Prepare required master snapshot once" in workflow
+assert "Check staged snapshot before admitting the native matrix" in workflow
+assert "name: ${{ needs.prepare.outputs.masters_artifact }}" in workflow
 assert "gentoo_emerge_progress.py" in workflow
 assert '--label "$label" --log "$log_file" --done "$done_file"' in workflow
 assert 'wait "$progress_pid"' in workflow

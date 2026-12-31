@@ -8,6 +8,10 @@ on:
       - .pull-packager-receiver.txtar
       - scripts/test-pull-packager-candidate.sh
       - .github/workflows/gentoo-pkg-test.yml
+      - scripts/gentoo-master-snapshot.sh
+      - scripts/checkout-ci-master.sh
+      - scripts/pkgcheck_repos.py
+      - .pkgcheck-repos
   push:
     branches: [main]
     paths:
@@ -15,6 +19,10 @@ on:
       - .pull-packager-receiver.txtar
       - scripts/test-pull-packager-candidate.sh
       - .github/workflows/gentoo-pkg-test.yml
+      - scripts/gentoo-master-snapshot.sh
+      - scripts/checkout-ci-master.sh
+      - scripts/pkgcheck_repos.py
+      - .pkgcheck-repos
   schedule:
     - cron: '41 4 * * *'
 
@@ -35,6 +43,10 @@ jobs:
     outputs:
       base: ${{ steps.inspect.outputs.base }}
       changed: ${{ steps.inspect.outputs.changed }}
+      masters_artifact: ${{ steps.masters.outputs.artifact }}
+      masters_sha256: ${{ steps.masters.outputs.sha256 }}
+      guru_sha: ${{ steps.masters.outputs.guru_sha }}
+      hypro_sha: ${{ steps.masters.outputs.hypro_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,12 +55,17 @@ jobs:
         id: packager
         with:
           mode: install
-      - name: Checkout Gentoo master overlays
+      - name: Checkout Gentoo master overlays once
+        id: masters
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/masters"
-          git clone --depth 1 --no-tags https://github.com/gentoo-mirror/guru.git "$RUNNER_TEMP/masters/guru"
-          git clone --depth 1 --no-tags https://codeberg.org/hyproverlay/hyproverlay.git "$RUNNER_TEMP/masters/hyproverlay"
+          archive="$RUNNER_TEMP/master-overlays.tar.gz"
+          bash scripts/gentoo-master-snapshot.sh create "$archive" "$RUNNER_TEMP/masters"
+          sha=$(sha256sum "$archive" | cut -d' ' -f1)
+          printf 'artifact=receiver-masters-%s-%s\nsha256=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$sha" >> "$GITHUB_OUTPUT"
+          printf 'guru_sha=%s\nhypro_sha=%s\n' \
+            "$(git -C "$RUNNER_TEMP/masters/guru" rev-parse HEAD)" \
+            "$(git -C "$RUNNER_TEMP/masters/hyproverlay" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Stage package files and native cache in Gentoo
         env:
           PACKAGER: ${{ steps.packager.outputs.binary-path }}
@@ -113,6 +130,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.inspect.outputs.changed == 'true'
         with:
+          name: ${{ steps.masters.outputs.artifact }}
+          path: ${{ runner.temp }}/master-overlays.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@v4
+        if: steps.inspect.outputs.changed == 'true'
+        with:
           name: gentoo-candidate
           path: candidate/
           if-no-files-found: error
@@ -125,6 +150,10 @@ jobs:
     with:
       candidate-base: ${{ needs.stage.outputs.base }}
       candidate-cache-required: true
+      candidate-master-artifact: ${{ needs.stage.outputs.masters_artifact }}
+      candidate-master-sha256: ${{ needs.stage.outputs.masters_sha256 }}
+      candidate-guru-sha: ${{ needs.stage.outputs.guru_sha }}
+      candidate-hypro-sha: ${{ needs.stage.outputs.hypro_sha }}
 
   publish:
     needs: [stage, verify]

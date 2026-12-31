@@ -99,9 +99,23 @@ def docker_command(root: Path, config_dir: Path, repos: list[Repository]) -> lis
     return command
 
 
+def checkout_repositories(directory: Path, repos: list[Repository], pins: dict[str, str] | None = None) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    for repo in repos:
+        subprocess.run(
+            ["bash", str(ROOT / "scripts" / "checkout-ci-master.sh"), repo.name, repo.url,
+             str(directory / repo.name), (pins or {}).get(repo.name, "")],
+            check=True,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="validate the repo list without cloning")
+    parser.add_argument("--native-to", type=Path, metavar="DIRECTORY",
+                        help="checkout only the native CI's non-Gentoo masters; Gentoo is supplied by its Portage image")
+    parser.add_argument("--guru-sha", default="", help="exact GURU commit for a pinned native verification")
+    parser.add_argument("--hypro-sha", default="", help="exact hyproverlay commit for a pinned native verification")
     args = parser.parse_args(argv)
 
     repos = parse_repositories((ROOT / ".pkgcheck-repos").read_text())
@@ -111,14 +125,20 @@ def main(argv: list[str] | None = None) -> int:
         print("Valid pkgcheck repos: " + ", ".join(repo.name for repo in repos))
         return 0
 
-    repos_dir = ROOT / "repos"
-    repos_dir.mkdir(exist_ok=True)
-    for repo in repos:
-        print(f"Cloning {repo.name} from {repo.url}", flush=True)
-        subprocess.run(
-            ["git", "clone", "--depth=1", "--", repo.url, str(repos_dir / repo.name)],
-            check=True,
-        )
+    if args.native_to is not None:
+        # Native workflows mount these exact named repositories. If the
+        # repository topology changes, require the mount/config to be reviewed
+        # rather than silently ignoring an additional master.
+        if masters != ["gentoo", "guru", "hyproverlay"]:
+            raise ValueError("native CI master mounts must be reviewed for the new master list")
+        pins = {"guru": args.guru_sha, "hyproverlay": args.hypro_sha}
+        if bool(args.guru_sha) != bool(args.hypro_sha):
+            raise ValueError("native master verification requires both commit pins")
+        checkout_repositories(args.native_to, [repo for repo in repos if repo.name in pins], pins)
+        return 0
+    if args.guru_sha or args.hypro_sha:
+        raise ValueError("commit pins require --native-to")
+    checkout_repositories(ROOT / "repos", repos)
 
     with tempfile.TemporaryDirectory(prefix="pkgcheck-repos-") as temporary:
         config_dir = Path(temporary)
