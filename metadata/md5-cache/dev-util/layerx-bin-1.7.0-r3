@@ -6,4 +6,4 @@ LICENSE=MIT
 RESTRICT=mirror
 SLOT=0
 SRC_URI=amd64? ( https://github.com/deveshctl/layerx/releases/download/v1.7.0/layerx_linux_amd64.tar.gz -> layerx-bin-1.7.0-layerx_linux_amd64.tar.gz ) arm64? ( https://github.com/deveshctl/layerx/releases/download/v1.7.0/layerx_linux_arm64.tar.gz -> layerx-bin-1.7.0-layerx_linux_arm64.tar.gz )
-_md5_=7e79e951407eab5390f1e06b97cd4587
+_md5_=71d5c6119417be912c04482b112e77be
