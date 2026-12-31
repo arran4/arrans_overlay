@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: d14a7686601eeb770dcf1e108984141d6babd6ec
+#   commit: d252842594974332d496354b2688a4e10d154e50
 #   workflow: .github/workflows/app-misc-tuios-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -10,17 +10,17 @@ HOMEPAGE=""
 HOMEPAGE+="https://github.com/Gaurav-Gosain/tuios"
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Linux_x86_64.tar.gz "
+SRC_URI+="https://github.com/Gaurav-Gosain/tuios/releases/download/v0.14.0/tuios_0.14.0_Linux_x86_64.tar.gz "
 SRC_URI+=" -> ${P}-tuios_${PV}_Linux_x86_64.tar.gz  )   arm? (   "
-SRC_URI+="https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Linux_armv7.tar.gz "
+SRC_URI+="https://github.com/Gaurav-Gosain/tuios/releases/download/v0.14.0/tuios_0.14.0_Linux_armv7.tar.gz "
 SRC_URI+=" -> ${P}-tuios_${PV}_Linux_armv7.tar.gz  )   arm64? (   "
-SRC_URI+="https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Linux_arm64.tar.gz "
+SRC_URI+="https://github.com/Gaurav-Gosain/tuios/releases/download/v0.14.0/tuios_0.14.0_Linux_arm64.tar.gz "
 SRC_URI+=" -> ${P}-tuios_${PV}_Linux_arm64.tar.gz  )   x86? (   "
-SRC_URI+="https://github.com/Gaurav-Gosain/tuios/releases/download/v0.13.3/tuios_0.13.3_Linux_i386.tar.gz "
+SRC_URI+="https://github.com/Gaurav-Gosain/tuios/releases/download/v0.14.0/tuios_0.14.0_Linux_i386.tar.gz "
 SRC_URI+=" -> ${P}-tuios_${PV}_Linux_i386.tar.gz  )  "
 RESTRICT="mirror"
 LICENSE=""
-LICENSE+="MIT License"
+LICENSE+="MIT"
 SLOT="0"
 KEYWORDS="~amd64 ~arm ~arm64 ~x86"
 IUSE=""
