@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 519f9b9412080fc18be9f7c1691dc2159f3b68e7
+#   commit: ea5338ca026d55e327fbea75c9e831f5257093ad
 #   workflow: .github/workflows/app-text-md2png-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -19,7 +19,7 @@ SRC_URI+="https://github.com/arran4/md2png/releases/download/v0.5.22/md2png_0.5.
 SRC_URI+=" -> ${P}-md2png_${PV}_Linux_arm64.tar.gz  )  "
 RESTRICT="mirror"
 LICENSE=""
-LICENSE+="MIT License"
+LICENSE+="MIT"
 SLOT="0"
 KEYWORDS="~amd64 ~arm ~arm64"
 IUSE=""
