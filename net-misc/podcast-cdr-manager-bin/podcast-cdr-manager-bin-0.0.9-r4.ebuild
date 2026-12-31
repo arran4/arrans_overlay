@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 7e260b8d2a5ce301e5681ef2c7124ea037629875
+#   commit: 60c6762cd101ec4e917bff55e4385227a1db1901
 #   workflow: .github/workflows/net-misc-podcast-cdr-manager-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -19,7 +19,7 @@ SRC_URI+="https://github.com/arran4/podcast-cdr-manager/releases/download/v0.0.9
 SRC_URI+=" -> ${P}-podcastcdrmanager_${PV}_linux_arm64.tar.gz  )  "
 RESTRICT="mirror"
 LICENSE=""
-LICENSE+="unknown"
+LICENSE+="MIT"
 SLOT="0"
 KEYWORDS="~amd64 ~arm ~arm64"
 IUSE=""
