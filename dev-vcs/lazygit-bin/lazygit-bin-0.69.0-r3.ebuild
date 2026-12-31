@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: fe44acc496d3a19e5f022a2ed007e6bfd321763a
+#   commit: f9467d77d26e1d52e95bb49eac4866cf9d0f1bb2
 #   workflow: .github/workflows/dev-vcs-lazygit-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -20,7 +20,7 @@ SRC_URI+="https://github.com/jesseduffield/lazygit/releases/download/v0.69.0/laz
 SRC_URI+=" -> ${P}-lazygit_${PV}_linux_32-bit.tar.gz  )  "
 RESTRICT="mirror"
 LICENSE=""
-LICENSE+="MIT License"
+LICENSE+="MIT"
 SLOT="0"
 KEYWORDS="~amd64 ~arm ~arm64 ~x86"
 IUSE=""
