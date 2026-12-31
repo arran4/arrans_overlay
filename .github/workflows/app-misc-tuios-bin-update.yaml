@@ -1,4 +1,4 @@
-# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.54 Github Binary Release current.config 2026-12-29 22:27:13.296643734 +1100 AEDT m=+0.003919568
+# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.54 Github Binary Release current.config 2026-12-31 15:54:19.199212092 +1100 AEDT m=+0.003081271
 
 name: app-misc/tuios-bin update
 
@@ -416,9 +416,12 @@ jobs:
           G2_PUBLICATION_BASE: ${{ steps.publication_base.outputs.base }}
           G2_PUBLICATION_BRANCH: ${{ steps.publication_base.outputs.branch }}
           G2_PUBLICATION_RELEASE: ${{ steps.process_releases.outputs.generated_tag }}
+          G2_PUBLICATION_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           g2 package publish --repo . --atom "${{ env.ecn }}/${{ env.epn }}" \
             --expected-base "$G2_PUBLICATION_BASE" --branch "$G2_PUBLICATION_BRANCH" \
-            --remote origin --mode push --git-backend git \
+            --remote origin --mode push --git-backend go-git \
+            --to-token-env G2_PUBLICATION_TOKEN --to-token-user x-access-token \
+            --retry-nonoverlap \
             --message "Add ebuilds for ${{ env.epn }} release $G2_PUBLICATION_RELEASE"
