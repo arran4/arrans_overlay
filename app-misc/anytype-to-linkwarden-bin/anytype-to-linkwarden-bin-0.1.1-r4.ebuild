@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 2dbd48503f61bce99db6a5e52b140b1018d562dd
+#   commit: 4be5045359e480f9d62b527e7fbe358cb0eb36fa
 #   workflow: .github/workflows/app-misc-anytype-to-linkwarden-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
