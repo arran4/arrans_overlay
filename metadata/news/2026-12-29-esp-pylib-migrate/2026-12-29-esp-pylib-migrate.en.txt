@@ -1,0 +1,22 @@
+Title: Espressif Python library moved to Gentoo
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2026-12-29
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: dev-python/esp-pylib
+
+Gentoo now maintains esp-pylib. The overlay's older local copy
+is retired in favour of the official package. The atom and slot
+are unchanged; existing versions can be updated normally.
+
+To review the provider change before updating:
+
+  emerge --ask --pretend --verbose dev-python/esp-pylib::gentoo
+
+Gentoo supports Python 3.12 through 3.15. The overlay's
+esp-idf-kconfig, esp-idf-nvs-partition-gen and
+idf-component-manager follow that range. ESP-IDF itself still
+supports Python 3.12 through 3.14. Python 3.10 and 3.11 are no
+longer offered by these three helpers.
+
+This change does not remove ESP-IDF or its toolchain.

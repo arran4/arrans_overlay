@@ -59,12 +59,6 @@ EOF
 
 Afterwards, simply run `emerge --sync`, and Portage should seamlessly make all our ebuilds available.
 
-## Distfile fetch policy
-
-Use `RESTRICT="mirror"` (preserving any existing restrictions) for this overlay's direct upstream distfiles rather than trying unrelated Gentoo public mirrors. Portage still verifies the Manifest, uses local cached distfiles, and permits explicitly named mirrors and configured local mirrors. Use `mirror+` in EAPI 8 to exempt individual distfiles when needed. Do not add a restriction to packages with no distfiles. Keep direct download names unique; prefer versioned package-specific names via `SRC_URI` renaming. A fetch-only metadata change need not trigger a package rebuild.
-
-Keep the policy at the source of each recipe: custom overlay update scripts, the workflow builder's generation settings, or the Pull Packager producer's explicit Gentoo `restrict` setting. Do not rewrite producer-owned recipes on import. During migration, workflow-builder and Pull Packager generated recipes retain their existing policy until the corresponding source updates are released.
-
 ## Links
 
 * [Merge status](https://gitweb.gentoo.org/report/repos.git/tree/arrans-overlay.txt)
