@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 60c6762cd101ec4e917bff55e4385227a1db1901
+#   commit: 5f7fb4849445e9eee126ebbe9041ca95569c3d7b
 #   workflow: .github/workflows/net-misc-podcast-cdr-manager-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
