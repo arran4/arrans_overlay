@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: eebe33ee3e718afdc9ec7601988e2509a1ab1620
+#   commit: 748a4fd4d5bc8c8e0780556665931c05c8eaa380
 #   workflow: .github/workflows/www-apps-hugo-bin-update.yaml
 EAPI=8
 DESCRIPTION=""

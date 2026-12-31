@@ -9,4 +9,4 @@ REQUIRED_USE=extended? ( || ( amd64 arm64 ) )
 RESTRICT=mirror
 SLOT=0
 SRC_URI=amd64? ( !extended? ( https://github.com/gohugoio/hugo/releases/download/v0.173.2/hugo_0.173.2_linux-amd64.tar.gz -> hugo-bin-0.173.2-hugo_0.173.2_linux-amd64.tar.gz ) ) amd64? ( extended? ( https://github.com/gohugoio/hugo/releases/download/v0.173.2/hugo_extended_0.173.2_Linux-64bit.tar.gz -> hugo-bin-0.173.2-hugo_extended_0.173.2_Linux-64bit.tar.gz ) ) arm? ( https://github.com/gohugoio/hugo/releases/download/v0.173.2/hugo_0.173.2_linux-arm.tar.gz -> hugo-bin-0.173.2-hugo_0.173.2_linux-arm.tar.gz ) arm64? ( !extended? ( https://github.com/gohugoio/hugo/releases/download/v0.173.2/hugo_0.173.2_linux-arm64.tar.gz -> hugo-bin-0.173.2-hugo_0.173.2_linux-arm64.tar.gz ) ) arm64? ( extended? ( https://github.com/gohugoio/hugo/releases/download/v0.173.2/hugo_extended_0.173.2_linux-arm64.tar.gz -> hugo-bin-0.173.2-hugo_extended_0.173.2_linux-arm64.tar.gz ) )
-_md5_=2d647c170015585ca05f9b92bcb4b739
+_md5_=356da5d84172f8d5397990907eb7bc76
