@@ -12,25 +12,17 @@ versions = workflow.index("- name: Get Latest Upstream Releases")
 generate = workflow.index("- name: Update Ebuilds")
 commit = workflow.index("- name: Commit and push update safely")
 assert checkout < versions < generate < commit
-assert 'git switch --create "$BRANCH" "origin/$BRANCH"' in workflow
-assert 'git merge-base --is-ancestor HEAD origin/main' in workflow
-assert 'git merge --ff-only origin/main' in workflow
-assert "if: steps.branch.outputs.skip != 'true'" in workflow
-assert "Preserve active Caelestia update PR" not in workflow
-
-# A remote branch update must be a normal fast-forward push; another writer's
-# intervening commits must cause a rejected push rather than lost history.
-assert 'git push origin "HEAD:refs/heads/$BRANCH"' in workflow
-assert "peter-evans/create-pull-request" not in workflow
-assert "git push --force" not in workflow
-assert "git push -f" not in workflow
-assert "git reset --hard" not in workflow
-assert "git diff --cached --quiet" in workflow
-assert 'gh pr list --state open --head "$BRANCH" --base main' in workflow
-assert workflow.count("isDraft") >= 4
-assert 'gh auth setup-git' in workflow
+helper_text = Path(".github/scripts/caelestia_publication.sh").read_text()
+assert "git merge --ff-only origin/main" in helper_text
+assert "resume_head" in workflow
+assert "if:" not in workflow[versions:workflow.index("id: versions", versions)]
+assert "git push --force-with-lease=" in helper_text
+assert "git merge-base --is-ancestor" in helper_text
+assert "git add -A" not in helper_text
+assert "gh pr edit" not in helper_text
 assert "persist-credentials: false" in workflow
-assert 'gh pr create --head "$BRANCH" --base main' in workflow
+assert "gh pr comment" in helper_text
+assert "gh pr create" in helper_text
 
 # The generator must create new version files, not overwrite an existing ebuild
 # that may have been adjusted while its PR was under review.
@@ -107,37 +99,60 @@ with tempfile.TemporaryDirectory() as tmp:
     body.write_text("Human text\n<!-- caelestia-updater:end -->")
     assert subprocess.run(command, capture_output=True).returncode != 0
 
-# Exercise the real checkout and pre-publication hold guards without networking.
-import textwrap
-
-def run_script(step_name):
-    step = workflow.split(f"- name: {step_name}\n", 1)[1]
-    return textwrap.dedent(step.split("run: |\n", 1)[1].split("\n      - name:", 1)[0].split("\n      #", 1)[0])
-
-checkout_script = run_script("Check out persistent update branch")
-publish_script = run_script("Commit and push update safely")
+# Test the actual helper against a disposable native Git remote. No GitHub
+# credentials, network or production refs are used.
+import os
+import json
+helper = Path(".github/scripts/caelestia_publication.sh").resolve()
 with tempfile.TemporaryDirectory() as tmp:
-    output = Path(tmp) / "output"
-    for draft, expected_skip in ((True, True), (False, False)):
+    root = Path(tmp)
+    repo = root / "repo"
+    remote = root / "remote.git"
+    def git(*args, cwd=repo):
+        return subprocess.check_output(["git", *args], cwd=cwd, text=True, stderr=subprocess.PIPE).strip()
+    git("init", "--bare", str(remote), cwd=root)
+    repo.mkdir()
+    git("init", "-b", "main")
+    git("config", "user.name", "Fixture")
+    git("config", "user.email", "fixture@example.test")
+    (repo / "README").write_text("fixture")
+    git("add", "README")
+    git("commit", "-m", "base")
+    git("remote", "add", "origin", str(remote))
+    git("push", "origin", "main", "main:refs/heads/update-caelestia-stack")
+    sha = git("rev-parse", "HEAD")
+    shim = root / "gh"
+    shim.write_text("#!/bin/sh\ncase \"$1 $2\" in 'pr list') printf '%s' \"$FIXTURE_PR\";; 'auth setup-git'|'pr comment'|'pr create') :;; *) exit 2;; esac\n")
+    shim.chmod(0o700)
+    output = root / "output"
+    env = dict(os.environ, PATH=str(root)+":"+os.environ["PATH"], GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(root), SHELL_VER="2.7", CLI_VER="2.0", M3_PIN="a"*40, QS_PIN="b"*40)
+    import shutil
+    shutil.copy(body_helper, root/"caelestia_pr_body.py")
+    def run(mode, **extra):
+        return subprocess.run(["bash", str(helper), mode], cwd=repo, env=env|extra, capture_output=True, text=True)
+    for draft, resume, skip in ((True, "", True), (False, "", True), (True, sha, True), (False, sha, False)):
         output.write_text("")
-        stubs = f"""
-        export GITHUB_OUTPUT={output}
-        git() {{ :; }}
-        gh() {{ printf '%s' '{{"number":1260,"isDraft":{str(draft).lower()}}}'; }}
-        """
-        result = subprocess.run(["bash", "-c", stubs + "\n" + checkout_script], capture_output=True, text=True, check=True)
-        assert ("skip=true" in output.read_text()) == expected_skip
-        assert ("pr=1260" in output.read_text()) != expected_skip
-        assert ("on hold" in result.stdout) == expected_skip
-    # PR can become draft while source files are being generated.
-    stubs = """
-    export EXPECTED_PR=1260
-    git() {
-        if [[ "$1" == diff ]]; then return 1; fi
-        if [[ "$1" == add ]]; then return 0; fi
-        echo "Unexpected git mutation: $*" >&2; return 99;
-    }
-    gh() { printf '%s' '{"number":1260,"isDraft":true}'; }
-    """
-    result = subprocess.run(["bash", "-c", stubs + "\n" + publish_script], capture_output=True, text=True, check=True)
-    assert "no candidate was published" in result.stdout
+        git("switch", "main")
+        if git("branch", "--list", "update-caelestia-stack"):
+            git("branch", "-D", "update-caelestia-stack")
+        pr = json.dumps([{"number":1260,"isDraft":draft,"headRefOid":sha}])
+        result = run("prepare", FIXTURE_PR=pr, RESUME_HEAD=resume)
+        assert result.returncode == 0, result.stderr
+        assert ("skip=true" in output.read_text()) == skip
+        assert "remote="+sha in output.read_text()
+    env.update(FIXTURE_PR=pr, EXPECTED_REMOTE=sha, EXPECTED_LOCAL=sha, EXPECTED_PR="1260")
+    (repo/"README").write_text("unrelated change")
+    result = run("publish")
+    assert result.returncode != 0 and "Unexpected" in result.stdout
+    assert git("diff", "--cached", "--name-only") == ""
+    git("restore", "README")
+    candidate = repo/"gui-apps/caelestia-shell/caelestia-shell-2.7.ebuild"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text("EAPI=8\n")
+    result = run("publish")
+    assert result.returncode == 0, result.stdout+result.stderr
+    new = git("rev-parse", "HEAD")
+    assert new != sha and git("rev-parse", "HEAD^") == sha
+    assert git("ls-remote", "origin", "refs/heads/update-caelestia-stack").split()[0] == new
+    assert git("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD") == str(candidate.relative_to(repo))
+print("Native disposable publication and draft/ready resume guards passed")

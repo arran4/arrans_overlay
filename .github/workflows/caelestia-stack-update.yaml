@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 0 * * *' # Run daily
   workflow_dispatch:
+    inputs:
+      resume_head:
+        description: 'Exact open ready PR head SHA to explicitly update (blank: discovery only for open PRs)'
+        required: false
+        type: string
 
 concurrency:
   group: caelestia-stack-update
@@ -24,44 +29,22 @@ jobs:
           persist-credentials: false
 
       - name: Preserve current updater helpers
-        run: cp .github/scripts/{verify_caelestia_patches,caelestia_pr_body}.py "$RUNNER_TEMP/"
+        run: |
+          cp .github/scripts/{verify_caelestia_patches,caelestia_pr_body}.py "$RUNNER_TEMP/"
+          cp .github/scripts/caelestia_publication.sh "$RUNNER_TEMP/"
 
-      # Reuse the persistent update branch as the source of truth. A scheduled
-      # update must never regenerate it from main and discard reviewed commits.
-      # A previously closed, unmerged PR may leave a stale branch; do not turn
-      # those changes into a new PR implicitly.
+      # Always discover against the current candidate, but never automatically
+      # change a draft or a ready PR. The explicit resume is bound to that head.
       - name: Check out persistent update branch
         id: branch
         env:
           GH_TOKEN: ${{ github.token }}
+          RESUME_HEAD: ${{ inputs.resume_head }}
         run: |
           set -euo pipefail
-          BRANCH=update-caelestia-stack
-          if git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" >/dev/null; then
-            git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
-            git switch --create "$BRANCH" "origin/$BRANCH"
-            PR=$(gh pr list --state open --head "$BRANCH" --base main --json number,isDraft --jq '.[0] // {}')
-            OPEN_PR=$(jq -r '.number // empty' <<< "$PR")
-            if [[ $(jq -r '.isDraft // false' <<< "$PR") == true ]]; then
-              echo "::notice::Caelestia PR #$OPEN_PR is on hold (draft); preserving its reviewed candidate unchanged."
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "pr=$OPEN_PR" >> "$GITHUB_OUTPUT"
-            if [ -z "$OPEN_PR" ]; then
-              if git merge-base --is-ancestor HEAD origin/main; then
-                git merge --ff-only origin/main
-              else
-                echo '::warning::The update branch has unmerged commits but no open PR; refusing to reuse it implicitly.'
-                echo 'skip=true' >> "$GITHUB_OUTPUT"
-              fi
-            fi
-          else
-            git switch --create "$BRANCH"
-          fi
+          bash "$RUNNER_TEMP/caelestia_publication.sh" prepare
 
       - name: Get Latest Upstream Releases
-        if: steps.branch.outputs.skip != 'true'
         id: versions
         env:
           GH_TOKEN: ${{ github.token }}
@@ -126,7 +109,6 @@ jobs:
           echo "quickshell_pin=$QS_PIN" >> "$GITHUB_OUTPUT"
 
       - name: Check if Update Needed
-        if: steps.branch.outputs.skip != 'true'
         id: update_needed
         run: |
           SHELL_VER="${{ steps.versions.outputs.shell }}"
@@ -259,52 +241,19 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      # No force push or branch recreation. A normal push safely rejects
-      # intervening commits. Check the hold again immediately before publishing.
+      # Publish only the verified three-package delta using an exact receiver
+      # lease. Existing PR evidence is appended, never overwrites human notes.
       - name: Commit and push update safely
         if: steps.branch.outputs.skip != 'true' && steps.update_needed.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ steps.auth.outputs.type == 'app' && steps.app_token.outputs.token || secrets.PAT_TOKEN }}
           EXPECTED_PR: ${{ steps.branch.outputs.pr }}
+          EXPECTED_REMOTE: ${{ steps.branch.outputs.remote }}
+          EXPECTED_LOCAL: ${{ steps.branch.outputs.local }}
           SHELL_VER: ${{ steps.versions.outputs.shell }}
           CLI_VER: ${{ steps.versions.outputs.cli }}
           M3_PIN: ${{ steps.versions.outputs.m3shapes_pin }}
           QS_PIN: ${{ steps.versions.outputs.quickshell_pin }}
         run: |
           set -euo pipefail
-          BRANCH=update-caelestia-stack
-          git add -A
-          if git diff --cached --quiet; then
-            echo '::notice::No generated changes to commit.'
-            exit 0
-          fi
-
-          PR=$(gh pr list --state open --head "$BRANCH" --base main --json number,isDraft --jq '.[0] // {}')
-          OPEN_PR=$(jq -r '.number // empty' <<< "$PR")
-          if [[ $(jq -r '.isDraft // false' <<< "$PR") == true || "$OPEN_PR" != "$EXPECTED_PR" ]]; then
-            echo '::warning::PR state changed or maintainer placed it on hold; no candidate was published.'
-            exit 0
-          fi
-
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Update Caelestia stack (Shell $SHELL_VER, CLI $CLI_VER)"
-          HEAD_SHA=$(git rev-parse HEAD)
-          BODY="$RUNNER_TEMP/caelestia-pr-body.md"
-          OLD_BODY="$RUNNER_TEMP/caelestia-pr-old-body.md"
-          if [ -n "$OPEN_PR" ]; then
-            gh pr view "$OPEN_PR" --json body | jq -j .body > "$OLD_BODY"
-          else
-            : > "$OLD_BODY"
-          fi
-          python3 "$RUNNER_TEMP/caelestia_pr_body.py" "$OLD_BODY" "$HEAD_SHA" "$SHELL_VER" "$CLI_VER" "$M3_PIN" "$QS_PIN" > "$BODY"
-
-          gh auth setup-git
-          git push origin "HEAD:refs/heads/$BRANCH"
-
-          if [ -n "$OPEN_PR" ]; then
-            gh pr edit "$OPEN_PR" --body-file "$BODY"
-            echo "::notice::Updated existing Caelestia PR #$OPEN_PR; native CI and maintainer review are still required."
-          else
-            gh pr create --head "$BRANCH" --base main --title 'Update Caelestia stack' --body-file "$BODY" --label 'automated pr'
-          fi
+          bash "$RUNNER_TEMP/caelestia_publication.sh" publish
