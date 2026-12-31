@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: d1e0d0fa3f32165655e2db1cca617799bea7ffa9
+#   commit: 9235281a0bc2fd0797d08c3f10c622a38ddf44cc
 #   workflow: .github/workflows/net-misc-pimtrace-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
