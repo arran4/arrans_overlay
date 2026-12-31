@@ -7,4 +7,4 @@ LICENSE=MIT
 RESTRICT=mirror
 SLOT=0
 SRC_URI=amd64? ( https://github.com/Shopify/ejson/releases/download/v1.7.2/ejson_1.7.2_linux_amd64.tar.gz -> ejson-bin-1.7.2-ejson_1.7.2_linux_amd64.tar.gz ) arm64? ( https://github.com/Shopify/ejson/releases/download/v1.7.2/ejson_1.7.2_linux_arm64.tar.gz -> ejson-bin-1.7.2-ejson_1.7.2_linux_arm64.tar.gz )
-_md5_=958fc58382c98f46b71bfc579713b62a
+_md5_=4e18e7e85bf620399b733cbad21abf15
