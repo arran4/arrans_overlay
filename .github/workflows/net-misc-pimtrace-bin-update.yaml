@@ -1,4 +1,4 @@
-# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.54 Github Binary Release current.config 2026-12-29 22:17:05.242651394 +1100 AEDT m=+0.003651627
+# Generated using: https://github.com/arran4/arrans_overlay_workflow_builder 0.1.54 Github Binary Release current.config 2026-12-31 15:53:09.582491392 +1100 AEDT m=+0.007540531
 
 name: net-misc/pimtrace-bin update
 
@@ -59,7 +59,7 @@ jobs:
         env:
           DESCRIPTION: "A CLI tool for preforming queries on ical and csv files"
           HOMEPAGE: ""
-          LICENSE: "Other"
+          LICENSE: "AGPL-3"
           KEYWORDS: "~amd64 ~arm64"
         run: |
           ebuild_dir="./${{ env.ecn }}/${{ env.epn }}"
