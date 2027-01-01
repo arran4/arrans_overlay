@@ -1,9 +1,0 @@
-DESCRIPTION=Yet another semantic version incrementor and tagger for git
-EAPI=8
-IUSE=doc
-KEYWORDS=~amd64 ~arm ~arm64
-LICENSE=BSD
-RESTRICT=mirror
-SLOT=0
-SRC_URI=amd64? ( https://github.com/arran4/git-tag-inc/releases/download/v1.3.12/git-tag-inc_1.3.12_linux_amd64.tar.gz -> git-tag-inc-bin-1.3.12-git-tag-inc_1.3.12_linux_amd64.tar.gz ) arm? ( https://github.com/arran4/git-tag-inc/releases/download/v1.3.12/git-tag-inc_1.3.12_linux_armv7.tar.gz -> git-tag-inc-bin-1.3.12-git-tag-inc_1.3.12_linux_armv7.tar.gz ) arm64? ( https://github.com/arran4/git-tag-inc/releases/download/v1.3.12/git-tag-inc_1.3.12_linux_arm64.tar.gz -> git-tag-inc-bin-1.3.12-git-tag-inc_1.3.12_linux_arm64.tar.gz )
-_md5_=2ac22cd9a81070fbfe7a2dc30c6d3639
