@@ -1,0 +1,10 @@
+DEFINED_PHASES=install
+DESCRIPTION=Self-hosted card wall and authenticated task CLI
+EAPI=8
+HOMEPAGE=https://github.com/arran4/wall
+KEYWORDS=~amd64 ~arm64
+LICENSE=AGPL-3
+RESTRICT=strip
+SLOT=0
+SRC_URI=amd64? ( https://github.com/arran4/wall/releases/download/v0.1.0/wall_0.1.0_linux_amd64.tar.gz -> wall-cli-bin-0.1.0-wall_0.1.0_linux_amd64.tar.gz ) arm64? ( https://github.com/arran4/wall/releases/download/v0.1.0/wall_0.1.0_linux_arm64.tar.gz -> wall-cli-bin-0.1.0-wall_0.1.0_linux_arm64.tar.gz )
+_md5_=323b58fe0e43e73ca9218bd32a4157c4
