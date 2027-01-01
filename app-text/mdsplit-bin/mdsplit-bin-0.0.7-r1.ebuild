@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 6f6316431f60d4ed629ee324f33603d7116cb33f
+#   commit: 2be91316c9c25fb1c035e07655e8fb98980ebe18
 #   workflow: .github/workflows/app-text-mdsplit-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
