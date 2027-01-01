@@ -15,6 +15,6 @@ KEYWORDS="amd64 arm arm64 ~loong ~ppc64 ~riscv x86"
 IUSE=""
 S="${WORKDIR}"
 
-RESTRICT="binchecks strip"
+RESTRICT="binchecks strip mirror"
 
 FONT_SUFFIX="otf woff2"

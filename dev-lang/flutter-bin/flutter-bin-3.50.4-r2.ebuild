@@ -24,6 +24,7 @@ SRC_URI="
 
 LICENSE="BSD"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 
 RDEPEND="

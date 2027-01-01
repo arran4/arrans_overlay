@@ -513,6 +513,7 @@ LICENSE="GPL-3+"
 # Dependent crate licenses
 LICENSE+=" Apache-2.0 BSD MIT"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 
 DEPEND="

@@ -75,7 +75,7 @@ jobs:
                 echo 'RDEPEND=""'
                 echo 'DEPEND="${RDEPEND}"'
                 echo 'S="${WORKDIR}/roms-${PV}"'
-                echo 'RESTRICT="binchecks strip"'
+                echo 'RESTRICT="binchecks strip mirror"'
                 echo ""
                 echo 'src_install() {'
                 echo '    insinto "/usr/share/86box-roms"'

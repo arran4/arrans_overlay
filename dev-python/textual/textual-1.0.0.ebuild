@@ -14,6 +14,7 @@ SRC_URI="https://files.pythonhosted.org/packages/1f/b6/59b1de04bb4dca0f21ed7ba0b
 
 LICENSE="MIT"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 
 RDEPEND="

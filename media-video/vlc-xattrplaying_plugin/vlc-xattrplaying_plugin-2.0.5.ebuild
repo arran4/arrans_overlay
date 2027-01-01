@@ -11,6 +11,7 @@ SRC_URI="https://github.com/arran4/vlc-xattr-plugin/archive/v${PV}.tar.gz -> ${P
 
 LICENSE="MIT"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 IUSE=""
 

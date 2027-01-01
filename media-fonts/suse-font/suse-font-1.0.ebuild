@@ -15,7 +15,7 @@ SLOT="0"
 KEYWORDS="amd64 arm arm64 ~loong ~ppc64 ~riscv x86"
 IUSE=""
 
-RESTRICT="binchecks strip"
+RESTRICT="binchecks strip mirror"
 
 S="${WORKDIR}"
 

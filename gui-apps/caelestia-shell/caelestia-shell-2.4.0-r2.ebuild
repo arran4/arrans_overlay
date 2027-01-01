@@ -14,6 +14,7 @@ S="${WORKDIR}/shell-${PV}"
 
 LICENSE="GPL-3"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 
 # Qt6 6.9+ (upstream: qt_standard_project_setup(REQUIRES 6.9)).

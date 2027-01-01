@@ -20,6 +20,7 @@ SRC_URI="
 "
 LICENSE="MIT"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64 ~arm64"
 IUSE=""
 

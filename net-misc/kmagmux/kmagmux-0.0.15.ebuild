@@ -13,6 +13,7 @@ S="${WORKDIR}/KMagMux-${PV}"
 
 LICENSE="GPL-3"
 SLOT="0"
+RESTRICT+=" mirror"
 IUSE="debug"
 KEYWORDS="~amd64"
 

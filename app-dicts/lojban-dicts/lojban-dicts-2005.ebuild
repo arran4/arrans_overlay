@@ -14,6 +14,7 @@ SRC_URI="
 
 LICENSE="public-domain"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="amd64"
 
 DEPEND=""

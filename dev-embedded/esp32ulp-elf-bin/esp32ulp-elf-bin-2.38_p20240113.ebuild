@@ -7,7 +7,7 @@ SRC_URI="https://github.com/espressif/binutils-gdb/releases/download/esp32ulp-el
 LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="~amd64"
-RESTRICT="strip binchecks"
+RESTRICT="strip binchecks mirror"
 
 QA_PREBUILT="opt/esp32ulp-elf/*"
 

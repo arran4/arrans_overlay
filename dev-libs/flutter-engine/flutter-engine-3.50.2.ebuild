@@ -276,6 +276,7 @@ SRC_URI="
 
 LICENSE="Apache-2.0 BSD FTL GPL-2+ IJG libpng MIT openssl Unicode-DFS-2016 ZLIB"
 SLOT="0/${PV}"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 IUSE=""
 

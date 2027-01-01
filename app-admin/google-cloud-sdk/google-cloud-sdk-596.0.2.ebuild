@@ -10,6 +10,7 @@ arm64? ( https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud
 
 LICENSE="Apache-2.0"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64 ~x86 ~arm64"
 IUSE=""
 

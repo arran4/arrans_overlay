@@ -121,6 +121,7 @@ jobs:
                 printf '\t%s\n' ')'
                 echo '"'
                 echo 'LICENSE="MIT"'
+                echo 'RESTRICT="mirror"'
                 echo 'SLOT="0"'
                 echo 'KEYWORDS="${{ env.keywords }}"'
                 echo 'IUSE=""'

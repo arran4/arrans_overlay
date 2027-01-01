@@ -18,7 +18,7 @@ S="${WORKDIR}"
 LICENSE="BSD MIT"
 SLOT="0"
 KEYWORDS="~amd64"
-RESTRICT="strip"
+RESTRICT="strip mirror"
 RDEPEND="
 	!app-crypt/keybase
 	!app-crypt/kbfs

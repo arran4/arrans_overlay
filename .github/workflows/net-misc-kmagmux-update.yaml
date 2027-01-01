@@ -84,6 +84,7 @@ jobs:
                 echo 'S="${WORKDIR}/KMagMux-${PV}"'
                 echo ""
                 echo 'LICENSE="GPL-3"'
+                echo 'RESTRICT="mirror"'
                 echo "SLOT=\"0\""
                 echo 'IUSE="debug"'
                 echo 'KEYWORDS="~amd64"'

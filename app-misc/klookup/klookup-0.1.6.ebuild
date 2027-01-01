@@ -18,7 +18,7 @@ LICENSE="GPL-3+ BSD-2 CC-BY-SA-4.0 CC0-1.0 MIT"
 SLOT="0"
 KEYWORDS="~amd64"
 IUSE="test"
-RESTRICT="!test? ( test )"
+RESTRICT="!test? ( test ) mirror"
 
 BDEPEND="
 	kde-frameworks/extra-cmake-modules:0

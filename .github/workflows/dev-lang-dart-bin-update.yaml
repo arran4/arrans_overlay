@@ -92,6 +92,7 @@ jobs:
                 echo '# The SDK bundles Binaryen/LLVM/FP16, BoringSSL, ICU, Perfetto, RequireJS,'
                 echo '# double-conversion, and zlib in addition to Dart itself.'
                 echo 'LICENSE="Apache-2.0 Apache-2.0-with-LLVM-exceptions BSD MIT Unicode-3.0 ZLIB"'
+                echo 'RESTRICT="mirror"'
                 echo 'SLOT="0"'
                 if [ "${has_x86}" = "1" ]; then
                   echo 'KEYWORDS="~amd64 ~x86 ~arm ~arm64 ~riscv"'

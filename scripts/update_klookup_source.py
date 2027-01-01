@@ -67,6 +67,7 @@ def release_ebuild(tag, version):
         1,
     )
     source = source.replace('KEYWORDS=""', 'KEYWORDS="~amd64"', 1)
+    source = source.replace('RESTRICT="!test? ( test )"', 'RESTRICT="!test? ( test ) mirror"', 1)
     return source.replace(
         '# Distributed under the terms of the GNU General Public License v2\n\n',
         '# Distributed under the terms of the GNU General Public License v2\n\n'

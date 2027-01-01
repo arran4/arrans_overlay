@@ -1,3 +1,4 @@
+RESTRICT=mirror
 KEYWORDS=~amd64
 DEPEND=
 	>=dev-qt/qtbase-6.9:6[concurrent,dbus,gui,network,sql,widgets]
@@ -56,4 +57,4 @@ SRC_URI=
 	https://github.com/caelestia-dots/shell/archive/refs/tags/v2.4.0.tar.gz -> caelestia-shell-2.4.0.tar.gz
 	https://github.com/soramanew/m3shapes/archive/bdc327b29f95394a732baf3c9b19658ba23755b6.tar.gz -> caelestia-m3shapes-bdc327b29f95394a732baf3c9b19658ba23755b6.tar.gz
 
-_md5_=af83be26e5ef80d964158c50924238ba
+_md5_=a4bc10d2bff2fd1f5b03c334f8d390fd

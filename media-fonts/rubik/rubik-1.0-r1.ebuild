@@ -17,7 +17,7 @@ LICENSE="OFL-1.1"
 SLOT="0"
 KEYWORDS="~amd64 ~arm64 ~x86"
 
-RESTRICT="binchecks strip"
+RESTRICT="binchecks strip mirror"
 
 FONT_S="${S}/fonts/variable"
 FONT_SUFFIX="ttf"

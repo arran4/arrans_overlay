@@ -15,6 +15,7 @@ SRC_URI="https://files.pythonhosted.org/packages/7c/86/64a8984759506fbbbfce14ec9
 
 LICENSE="Apache-2.0"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"
 
 RDEPEND="

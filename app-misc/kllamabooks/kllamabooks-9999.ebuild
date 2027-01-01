@@ -12,6 +12,7 @@ if [[ ${PV} == 9999 ]]; then
 	inherit git-r3
 	EGIT_REPO_URI="https://github.com/arran4/kllamabooks.git"
 else
+	RESTRICT+=" mirror"
 	SRC_URI="https://github.com/arran4/kllamabooks/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz"
 	KEYWORDS="~amd64"
 fi

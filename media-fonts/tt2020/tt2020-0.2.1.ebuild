@@ -16,6 +16,6 @@ KEYWORDS="amd64 arm arm64 ~loong ~ppc64 ~riscv x86"
 IUSE=""
 S="${WORKDIR}/TT2020-0.2.1/dist"
 
-RESTRICT="binchecks strip"
+RESTRICT="binchecks strip mirror"
 
 FONT_SUFFIX="ttf woff2"

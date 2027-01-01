@@ -10,7 +10,7 @@ KEYWORDS="~amd64 ~x86 ~arm ~arm64"
 RDEPEND=""
 DEPEND="${RDEPEND}"
 S="${WORKDIR}/roms-${PV}"
-RESTRICT="binchecks strip"
+RESTRICT="binchecks strip mirror"
 
 src_install() {
     insinto "/usr/share/86box-roms"

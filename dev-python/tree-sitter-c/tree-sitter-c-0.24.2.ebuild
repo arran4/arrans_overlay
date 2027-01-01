@@ -11,4 +11,5 @@ HOMEPAGE="https://pypi.org/project/tree-sitter-c/"
 
 LICENSE="Apache-2.0"
 SLOT="0"
+RESTRICT+=" mirror"
 KEYWORDS="~amd64"

@@ -16,7 +16,7 @@ IUSE=""
 
 S="${WORKDIR}"
 
-RESTRICT="binchecks strip"
+RESTRICT="binchecks strip mirror"
 
 FONT_SUFFIX="ttf"
 

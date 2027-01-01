@@ -1,3 +1,4 @@
+RESTRICT=mirror
 EAPI=8
 LICENSE=GPL-3
 SLOT=0
@@ -55,4 +56,4 @@ RDEPEND=
 INHERITED=cmake
 SRC_URI=https://github.com/caelestia-dots/shell/archive/refs/tags/v2.4.0.tar.gz -> caelestia-shell-2.4.0.tar.gz
 KEYWORDS=~amd64
-_md5_=a3d37c13aa3dd094d1b77315b1807511
+_md5_=bdf5e85ecfb022b732ded689740b942b
