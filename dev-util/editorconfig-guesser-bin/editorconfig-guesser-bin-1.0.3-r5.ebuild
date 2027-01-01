@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 4cafeb187c9a002d92f11db5a0ee40f74c589348
+#   commit: 477581c2b7237c4eafa00aaddd7c6757b9084492
 #   workflow: .github/workflows/dev-util-editorconfig-guesser-bin-update.yaml
 EAPI=8
 DESCRIPTION=""

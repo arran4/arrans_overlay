@@ -6,4 +6,4 @@ LICENSE=MIT
 RESTRICT=mirror
 SLOT=0
 SRC_URI=amd64? ( https://github.com/arran4/editorconfig-guesser/releases/download/v1.0.3/ecguess_1.0.3_linux_amd64.tar.gz -> editorconfig-guesser-bin-1.0.3-ecguess_1.0.3_linux_amd64.tar.gz ) arm? ( https://github.com/arran4/editorconfig-guesser/releases/download/v1.0.3/ecguess_1.0.3_linux_armv7.tar.gz -> editorconfig-guesser-bin-1.0.3-ecguess_1.0.3_linux_armv7.tar.gz ) arm64? ( https://github.com/arran4/editorconfig-guesser/releases/download/v1.0.3/ecguess_1.0.3_linux_arm64.tar.gz -> editorconfig-guesser-bin-1.0.3-ecguess_1.0.3_linux_arm64.tar.gz )
-_md5_=56cd3bf4613df536e4e0a153ef8671fc
+_md5_=26ad230055ddb29d498ee6cd25cd947b
