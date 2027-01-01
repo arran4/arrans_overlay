@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 31aba7c162a5231ba7b8da9097086cbf182bfe5c
+#   commit: d5666a2fdd58f9fa4594842f5daed993b8b6025c
 #   workflow: .github/workflows/dev-vcs-git-credential-oauth-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
