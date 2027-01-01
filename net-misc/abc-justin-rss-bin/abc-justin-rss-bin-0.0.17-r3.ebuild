@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: be2a6c67c26e182ffbadd827e85a6d0c8ae8a328
+#   commit: 2379fe2340fdca10af43e3161d90bce7d62c5df6
 #   workflow: .github/workflows/net-misc-abc-justin-rss-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
