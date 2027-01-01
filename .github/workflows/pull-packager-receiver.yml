@@ -43,7 +43,7 @@ jobs:
     outputs:
       base: ${{ steps.inspect.outputs.base }}
       changed: ${{ steps.inspect.outputs.changed }}
-      masters_artifact: ${{ steps.masters.outputs.artifact }}
+      masters_cache_key: ${{ steps.masters.outputs.cache_key }}
       masters_sha256: ${{ steps.masters.outputs.sha256 }}
       guru_sha: ${{ steps.masters.outputs.guru_sha }}
       hypro_sha: ${{ steps.masters.outputs.hypro_sha }}
@@ -62,7 +62,8 @@ jobs:
           archive="$RUNNER_TEMP/master-overlays.tar.gz"
           bash scripts/gentoo-master-snapshot.sh create "$archive" "$RUNNER_TEMP/masters"
           sha=$(sha256sum "$archive" | cut -d' ' -f1)
-          printf 'artifact=receiver-masters-%s-%s\nsha256=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$sha" >> "$GITHUB_OUTPUT"
+          printf 'cache_key=receiver-masters-v1-%s-%s-%s\nsha256=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$sha" "$sha" >> "$GITHUB_OUTPUT"
+          printf 'Master archive bytes: %s\n' "$(stat -c %s "$archive")"
           printf 'guru_sha=%s\nhypro_sha=%s\n' \
             "$(git -C "$RUNNER_TEMP/masters/guru" rev-parse HEAD)" \
             "$(git -C "$RUNNER_TEMP/masters/hyproverlay" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -127,14 +128,14 @@ jobs:
           if [[ -n "$(find candidate -type f -print -quit)" ]]; then
             echo 'changed=true' >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/upload-artifact@v4
+      # The reusable verifier restores this exact cache; no repository
+      # snapshot is uploaded as a workflow artifact.
+      - name: Save receiver master snapshot to cache
+        uses: actions/cache/save@v5
         if: steps.inspect.outputs.changed == 'true'
         with:
-          name: ${{ steps.masters.outputs.artifact }}
+          key: ${{ steps.masters.outputs.cache_key }}
           path: ${{ runner.temp }}/master-overlays.tar.gz
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 2
       - uses: actions/upload-artifact@v4
         if: steps.inspect.outputs.changed == 'true'
         with:
@@ -150,7 +151,7 @@ jobs:
     with:
       candidate-base: ${{ needs.stage.outputs.base }}
       candidate-cache-required: true
-      candidate-master-artifact: ${{ needs.stage.outputs.masters_artifact }}
+      candidate-master-cache-key: ${{ needs.stage.outputs.masters_cache_key }}
       candidate-master-sha256: ${{ needs.stage.outputs.masters_sha256 }}
       candidate-guru-sha: ${{ needs.stage.outputs.guru_sha }}
       candidate-hypro-sha: ${{ needs.stage.outputs.hypro_sha }}

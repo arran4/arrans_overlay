@@ -152,7 +152,25 @@ assert '--volume "$RUNNER_TEMP/masters/guru:/var/db/repos/guru:ro"' in workflow
 assert '--volume "$RUNNER_TEMP/masters/hyproverlay:/var/db/repos/hyproverlay:ro"' in workflow
 assert "Prepare required master snapshot once" in workflow
 assert "Check staged snapshot before admitting the native matrix" in workflow
-assert "name: ${{ needs.prepare.outputs.masters_artifact }}" in workflow
+# Master dependency snapshots now use exact, immutable cache transport. Other
+# build evidence and staged package artifacts are intentionally unchanged.
+assert workflow.count("key: ${{ needs.prepare.outputs.masters_cache_key }}") == 2
+assert "actions/cache/save@v5" in workflow
+assert "lookup-only: true" in workflow
+assert workflow.count("fail-on-cache-miss: true") == 4
+assert workflow.count('[[ "$CACHE_HIT" == true ]]') == 4
+assert workflow.count("path: ${{ runner.temp }}/master-overlays.tar.gz") == 5
+assert "master-snapshot/" not in workflow
+assert "candidate-master-artifact" not in workflow
+assert "matrix-masters-v1-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$sha" in workflow
+assert "receiver-masters-v1-${GITHUB_RUN_ID}-[0-9]+-${STAGED_SHA256}" in workflow
+receiver = open(".github/workflows/pull-packager-receiver.yml").read()
+assert "candidate-master-cache-key: ${{ needs.stage.outputs.masters_cache_key }}" in receiver
+assert "candidate-master-sha256: ${{ needs.stage.outputs.masters_sha256 }}" in receiver
+assert "receiver-masters-v1-%s-%s-%s" in receiver
+assert "name: Save receiver master snapshot to cache" in receiver
+assert "name: ${{ steps.masters.outputs.cache_key }}" not in receiver
+assert "name: gentoo-candidate" in receiver
 assert "gentoo_emerge_progress.py" in workflow
 assert '--label "$label" --log "$log_file" --done "$done_file"' in workflow
 assert 'wait "$progress_pid"' in workflow
@@ -190,8 +208,8 @@ assert "\n  schedule:\n" not in workflow
 assert workflow.count("- '**/*.ebuild'") == 2
 assert "- '.github/workflows/gentoo-pkg-test.yml'" not in workflow
 assert "- '.github/scripts/determine_packages.py'" not in workflow
-assert workflow.count("actions/cache/restore@v5") == 1
-assert workflow.count("actions/cache/save@v5") == 1
+assert workflow.count("actions/cache/restore@v5") == 5  # four native-master lookups/restores and one binpkg restore
+assert workflow.count("actions/cache/save@v5") == 2  # one native-master save and one binpkg save
 assert "if: always()\n        uses: actions/cache/save@v5" in workflow
 assert 'sudo chown -R "$(id -u):$(id -g)" /var/cache/distfiles /var/cache/binpkgs' in workflow
 assert "sudo chmod 777 /var/cache/distfiles /var/cache/binpkgs" not in workflow
