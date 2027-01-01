@@ -30,7 +30,6 @@ jobs:
 
       - name: Preserve current updater helpers
         run: |
-          cp .github/scripts/{verify_caelestia_patches,caelestia_pr_body}.py "$RUNNER_TEMP/"
           cp .github/scripts/caelestia_publication.sh "$RUNNER_TEMP/"
 
       # Always discover against the current candidate, but never automatically
@@ -143,19 +142,6 @@ jobs:
           M3SHAPES_PIN="${{ steps.versions.outputs.m3shapes_pin }}"
           CURRENT_M3SHAPES_PIN="${{ steps.versions.outputs.current_m3shapes_pin }}"
 
-          # Applying every inherited patch in order against the Manifest-verified
-          # exact archive catches incompatible changes before pushing.
-          verify_candidate() {
-            local url="$1" ebuild="$2" archive
-            archive=$(mktemp)
-            if ! curl --fail --silent --show-error --location --retry 3 "$url" -o "$archive" ||
-               ! python3 "$RUNNER_TEMP/verify_caelestia_patches.py" "$ebuild" "$archive"; then
-              rm -f "$archive"
-              return 1
-            fi
-            rm -f "$archive"
-          }
-
           # Handle M3Shapes if the pin changed
           if [ -n "$M3SHAPES_PIN" ] && [ "$M3SHAPES_PIN" != "null" ] && [ "$M3SHAPES_PIN" != "$CURRENT_M3SHAPES_PIN" ]; then
             M3SHAPES_LATEST_EBUILD=$(find dev-qt/m3shapes -maxdepth 1 -name "m3shapes-*.ebuild" | sort -V | tail -n 1)
@@ -189,7 +175,6 @@ jobs:
             fi
             cp "$CURRENT_SHELL_EBUILD" "$NEW_SHELL_EBUILD"
             g2 manifest upsert-from-url "https://github.com/caelestia-dots/shell/archive/refs/tags/v${SHELL_VER}.tar.gz" "caelestia-shell-${SHELL_VER}.tar.gz" gui-apps/caelestia-shell/Manifest
-            verify_candidate "https://github.com/caelestia-dots/shell/archive/refs/tags/v${SHELL_VER}.tar.gz" "$NEW_SHELL_EBUILD"
 
             # Do not copy md5-dict to md5-cache: this previously introduced
             # invalid multiline BDEPEND/DEPEND/RDEPEND and failed g2 lint.
@@ -206,7 +191,6 @@ jobs:
             fi
             cp "$CURRENT_CLI_EBUILD" "$NEW_CLI_EBUILD"
             g2 manifest upsert-from-url "https://github.com/caelestia-dots/cli/archive/refs/tags/v${CLI_VER}.tar.gz" "caelestia-cli-${CLI_VER}.tar.gz" gui-apps/caelestia-cli/Manifest
-            verify_candidate "https://github.com/caelestia-dots/cli/archive/refs/tags/v${CLI_VER}.tar.gz" "$NEW_CLI_EBUILD"
           fi
 
       # The normal GitHub Actions token can leave PR CI awaiting approval.

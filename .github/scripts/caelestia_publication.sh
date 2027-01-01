@@ -102,8 +102,8 @@ publish() {
   [[ $(git rev-parse HEAD^{tree}) == "$tree" && $(git rev-list --parents -n1 HEAD) == "$head $parent" ]]
   [[ -z "$EXPECTED_REMOTE" ]] || git merge-base --is-ancestor "$EXPECTED_REMOTE" "$head"
   body="$RUNNER_TEMP/caelestia-pr-body.md"
-  : > "$RUNNER_TEMP/caelestia-pr-old-body.md"
-  python3 "$RUNNER_TEMP/caelestia_pr_body.py" "$RUNNER_TEMP/caelestia-pr-old-body.md" "$head" "$SHELL_VER" "$CLI_VER" "$M3_PIN" "$QS_PIN" > "$body"
+  printf 'Generated candidate: `%s`\n\n- Shell: `v%s`\n- CLI: `v%s`\n- M3Shapes pin: `%s`\n- QuickShell pin: `%s`\n\nPackage compatibility remains subject to native PR checks.\n' \
+    "$head" "$SHELL_VER" "$CLI_VER" "$M3_PIN" "$QS_PIN" > "$body"
   gh auth setup-git
   pr=$(open_pr)
   [[ $(jq -r '.number // empty' <<< "$pr") == "$EXPECTED_PR" && $(jq -r '.isDraft // false' <<< "$pr") != true ]]
