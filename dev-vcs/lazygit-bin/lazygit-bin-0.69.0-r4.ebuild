@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: f9467d77d26e1d52e95bb49eac4866cf9d0f1bb2
+#   commit: b5bb97cc2d17977ea8ac88473f8ef7a9128a6b03
 #   workflow: .github/workflows/dev-vcs-lazygit-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
