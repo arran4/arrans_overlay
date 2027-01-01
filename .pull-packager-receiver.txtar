@@ -11,7 +11,21 @@ https://github.com/arran4/shineyshot
 https://github.com/arran4/directoryGrouperBySize
 https://github.com/arran4/phonenumber
 https://github.com/arran4/gocdm
+https://github.com/arran4/wall
+https://github.com/arran4/git-tag-inc
 -- gentoo-metadata.json --
 {
-  "fallbacks": []
+  "fallbacks": [
+    {
+      "repository": "arran4/wall",
+      "package": "app-misc/wall-cli-bin",
+      "maintainers": [
+        {
+          "type": "person",
+          "email": "gentoo@arran4.com",
+          "name": "Arran Ubels"
+        }
+      ]
+    }
+  ]
 }
