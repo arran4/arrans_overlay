@@ -7,4 +7,4 @@ LICENSE=MIT
 RESTRICT=mirror
 SLOT=0
 SRC_URI=amd64? ( https://github.com/arran4/lxa/releases/download/v0.0.7/lxa_0.0.7_linux_amd64.tar.gz -> lxa-bin-0.0.7-lxa_0.0.7_linux_amd64.tar.gz ) arm64? ( https://github.com/arran4/lxa/releases/download/v0.0.7/lxa_0.0.7_linux_arm64.tar.gz -> lxa-bin-0.0.7-lxa_0.0.7_linux_arm64.tar.gz )
-_md5_=7f12a8f1f9495df9224c2279ba1c1489
+_md5_=4d744168b6cdfe44c74c5d3d420ea33a
