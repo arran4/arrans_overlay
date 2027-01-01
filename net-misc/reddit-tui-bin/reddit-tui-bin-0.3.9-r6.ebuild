@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 0a049f47f81a9018b05f7bb12eeaac7b7325ed54
+#   commit: db158597e1ecdc80dc2fecf8e64a18bbdbd1db09
 #   workflow: .github/workflows/net-misc-reddit-tui-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
