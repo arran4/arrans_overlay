@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 04fde936e02e9229a6a19c3900c1a3793a13c84e
+#   commit: 3d52857c7b4c2a404d5144beacee7e1b4fcc7a39
 #   workflow: .github/workflows/dev-go-goreleaser-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
