@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 9a635ccf211c0d700dc975c83d00f06efd8f8ef6
+#   commit: 77438a038c289ca3e191dcaa1112b2c8a4d84dbd
 #   workflow: .github/workflows/app-text-md2png-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
