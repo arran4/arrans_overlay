@@ -1,10 +1,168 @@
-name: Inert cache proof staging
-on: workflow_dispatch
+name: Focused #1292 master cache transport proof
+on:
+  push:
+    branches: ['dot/cache-proof-1292-20270102']
 permissions:
   contents: read
+  actions: read
+concurrency:
+  group: cache-proof-1292-isolated
+  cancel-in-progress: false
+env:
+  CANDIDATE_SHA: eed4e46cf56e9e4f8db7d814829a094933459e2b
+  GURU_SHA: 6e91701ca1d2b72f46bfe97b26a667f3a13f9adb
+  GURU_TREE: 07b213d7c08d97098e4773131555962261b25111
+  HYPRO_SHA: 44037ebc84b7d6c637f076b8d5531dc7a6d60c91
+  HYPRO_TREE: 1d11a2f0244ea7618f5a276a17a3dafe5238b8e0
+
 jobs:
-  inert:
-    if: ${{ false }}
+  produce:
+    if: github.ref == 'refs/heads/dot/cache-proof-1292-20270102' && github.run_attempt == 1
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      cache_key: ${{ steps.snapshot.outputs.cache_key }}
+      sha256: ${{ steps.snapshot.outputs.sha256 }}
+      bytes: ${{ steps.snapshot.outputs.bytes }}
     steps:
-      - run: echo 'No action enabled on staging ref.'
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.pkgcheck-repos
+            /metadata/layout.conf
+            /scripts/checkout-ci-master.sh
+            /scripts/gentoo-master-snapshot.sh
+            /scripts/pkgcheck_repos.py
+      - name: Confirm reviewed helpers and cache headroom before cloning
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$CANDIDATE_SHA" ]]
+          [[ "$(git hash-object scripts/gentoo-master-snapshot.sh)" == 058e3aad882acd1f7a538e984627aa759e79c43c ]]
+          [[ "$(git hash-object scripts/checkout-ci-master.sh)" == 37aafd8bfd2d3bdc32918998634fb7ba7aafaf2f ]]
+          [[ "$(git hash-object scripts/pkgcheck_repos.py)" == 000163a6561f4b278f5bb0916ba3be24ea893331 ]]
+          usage="$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '.active_caches_size_in_bytes')"
+          [[ "$usage" =~ ^[0-9]+$ && $usage -le 8950000000 ]] || { echo 'Insufficient verified cache headroom; stop before save.' >&2; exit 1; }
+          echo "Cache usage before clone: $usage bytes (proof cap 9 GB; no deletion)."
+      - name: Create exact pinned master archive with production helper
+        id: snapshot
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/master-overlays.tar.gz"
+          bash scripts/gentoo-master-snapshot.sh create "$archive" "$RUNNER_TEMP/masters" "$GURU_SHA" "$HYPRO_SHA"
+          [[ "$(git -C "$RUNNER_TEMP/masters/guru" rev-parse HEAD)" == "$GURU_SHA" ]]
+          [[ "$(git -C "$RUNNER_TEMP/masters/guru" rev-parse 'HEAD^{tree}')" == "$GURU_TREE" ]]
+          [[ "$(git -C "$RUNNER_TEMP/masters/hyproverlay" rev-parse HEAD)" == "$HYPRO_SHA" ]]
+          [[ "$(git -C "$RUNNER_TEMP/masters/hyproverlay" rev-parse 'HEAD^{tree}')" == "$HYPRO_TREE" ]]
+          bytes="$(stat -c %s "$archive")"
+          [[ "$bytes" =~ ^[0-9]+$ && "$bytes" -gt 0 && "$bytes" -le 45000000 ]]
+          digest="$(sha256sum "$archive" | cut -d' ' -f1)"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          key="smoke1292-masters-v1-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$digest"
+          printf 'cache_key=%s\nsha256=%s\nbytes=%s\n' "$key" "$digest" "$bytes" >> "$GITHUB_OUTPUT"
+          printf 'Archive bytes: %s; SHA256: %s; cache key: %s\n' "$bytes" "$digest" "$key"
+      - name: Recheck cache headroom immediately before save
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          usage="$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '.active_caches_size_in_bytes')"
+          [[ "$usage" =~ ^[0-9]+$ && $usage -le 8950000000 ]] || { echo 'Insufficient verified cache headroom; stop before save.' >&2; exit 1; }
+          echo "Cache usage before save: $usage bytes; one archive <=45 MB."
+      - name: Save exactly one archive, no artifact upload
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/master-overlays.tar.gz
+          key: ${{ steps.snapshot.outputs.cache_key }}
+
+  restore:
+    needs: produce
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.pkgcheck-repos
+            /metadata/layout.conf
+            /scripts/checkout-ci-master.sh
+            /scripts/gentoo-master-snapshot.sh
+            /scripts/pkgcheck_repos.py
+      - name: Confirm fresh runner and exact reviewed helper
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$CANDIDATE_SHA" ]]
+          [[ "$(git hash-object scripts/gentoo-master-snapshot.sh)" == 058e3aad882acd1f7a538e984627aa759e79c43c ]]
+          [[ ! -e "$RUNNER_TEMP/master-overlays.tar.gz" && ! -e "$RUNNER_TEMP/masters" ]]
+      - name: Intentional exact-key miss (must fail closed)
+        id: intentional_miss
+        continue-on-error: true
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/master-overlays.tar.gz
+          key: smoke1292-intentional-miss-${{ github.run_id }}-${{ needs.produce.outputs.sha256 }}
+          lookup-only: true
+          fail-on-cache-miss: true
+      - name: Check intentional miss outcome
+        env:
+          OUTCOME: ${{ steps.intentional_miss.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$OUTCOME" == failure && ! -e "$RUNNER_TEMP/master-overlays.tar.gz" ]]
+          echo 'Expected missing exact key failed closed.'
+      - name: Exact key lookup before restore
+        id: lookup
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/master-overlays.tar.gz
+          key: ${{ needs.produce.outputs.cache_key }}
+          lookup-only: true
+          fail-on-cache-miss: true
+      - name: Verify exact lookup hit
+        env:
+          CACHE_HIT: ${{ steps.lookup.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          [[ "$CACHE_HIT" == true && ! -e "$RUNNER_TEMP/master-overlays.tar.gz" ]]
+      - name: Restore archive from same run exact cache key
+        id: restored
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/master-overlays.tar.gz
+          key: ${{ needs.produce.outputs.cache_key }}
+          fail-on-cache-miss: true
+      - name: Verify digest, reject wrong checksum, extract exact provenance
+        env:
+          CACHE_HIT: ${{ steps.restored.outputs.cache-hit }}
+          MASTER_SHA: ${{ needs.produce.outputs.sha256 }}
+          MASTER_BYTES: ${{ needs.produce.outputs.bytes }}
+        run: |
+          set -euo pipefail
+          [[ "$CACHE_HIT" == true && "$MASTER_SHA" =~ ^[0-9a-f]{64}$ ]]
+          archive="$RUNNER_TEMP/master-overlays.tar.gz"
+          [[ "$(stat -c %s "$archive")" == "$MASTER_BYTES" ]]
+          [[ "$(sha256sum "$archive" | cut -d' ' -f1)" == "$MASTER_SHA" ]]
+          wrong=$(printf '%064d' 0)
+          [[ "$wrong" != "$MASTER_SHA" ]]
+          if bash scripts/gentoo-master-snapshot.sh extract "$archive" "$RUNNER_TEMP/wrong-masters" "$wrong" > "$RUNNER_TEMP/wrong-digest.log" 2>&1; then
+            echo 'Wrong checksum incorrectly accepted.' >&2
+            exit 1
+          fi
+          grep -Fq 'Master snapshot digest mismatch' "$RUNNER_TEMP/wrong-digest.log"
+          [[ ! -e "$RUNNER_TEMP/wrong-masters" ]]
+          echo 'Wrong checksum rejected before extraction.'
+          bash scripts/gentoo-master-snapshot.sh extract "$archive" "$RUNNER_TEMP/masters" "$MASTER_SHA"
+          [[ "$(git -C "$RUNNER_TEMP/masters/guru" rev-parse HEAD)" == "$GURU_SHA" ]]
+          [[ "$(git -C "$RUNNER_TEMP/masters/guru" rev-parse 'HEAD^{tree}')" == "$GURU_TREE" ]]
+          [[ "$(git -C "$RUNNER_TEMP/masters/hyproverlay" rev-parse HEAD)" == "$HYPRO_SHA" ]]
+          [[ "$(git -C "$RUNNER_TEMP/masters/hyproverlay" rev-parse 'HEAD^{tree}')" == "$HYPRO_TREE" ]]
+          printf 'Exact cache hit: %s; archive bytes: %s; SHA256: %s. Both pinned trees verified.\n' "$CACHE_HIT" "$MASTER_BYTES" "$MASTER_SHA"
