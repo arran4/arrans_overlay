@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 0 * * *' # Run daily
   workflow_dispatch:
+    inputs:
+      resume_head:
+        description: 'Exact open ready PR head SHA to explicitly update (blank: discovery only for open PRs)'
+        required: false
+        type: string
 
 concurrency:
   group: caelestia-stack-update
@@ -19,37 +24,26 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
+          persist-credentials: false
 
-      # Reuse the persistent update branch as the source of truth. A scheduled
-      # update must never regenerate it from main and discard reviewed commits.
-      # A previously closed, unmerged PR may leave a stale branch; do not turn
-      # those changes into a new PR implicitly.
+      - name: Preserve current updater helpers
+        run: |
+          cp .github/scripts/caelestia_publication.sh "$RUNNER_TEMP/"
+
+      # Always discover against the current candidate, but never automatically
+      # change a draft or a ready PR. The explicit resume is bound to that head.
       - name: Check out persistent update branch
         id: branch
         env:
           GH_TOKEN: ${{ github.token }}
+          RESUME_HEAD: ${{ inputs.resume_head }}
         run: |
           set -euo pipefail
-          BRANCH=update-caelestia-stack
-          if git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" >/dev/null; then
-            git fetch origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
-            git switch --create "$BRANCH" "origin/$BRANCH"
-            OPEN_PR=$(gh pr list --state open --head "$BRANCH" --base main --json number --jq '.[0].number // empty')
-            if [ -z "$OPEN_PR" ]; then
-              if git merge-base --is-ancestor HEAD origin/main; then
-                git merge --ff-only origin/main
-              else
-                echo '::warning::The update branch has unmerged commits but no open PR; refusing to reuse it implicitly.'
-                echo 'skip=true' >> "$GITHUB_OUTPUT"
-              fi
-            fi
-          else
-            git switch --create "$BRANCH"
-          fi
+          bash "$RUNNER_TEMP/caelestia_publication.sh" prepare
 
       - name: Get Latest Upstream Releases
-        if: steps.branch.outputs.skip != 'true'
         id: versions
         env:
           GH_TOKEN: ${{ github.token }}
@@ -110,8 +104,10 @@ jobs:
           echo "current_cli=$CURRENT_CLI" >> "$GITHUB_OUTPUT"
           echo "current_m3shapes_pin=$CURRENT_M3SHAPES_PIN" >> "$GITHUB_OUTPUT"
 
+          QS_PIN=$(jq -er '.nodes[.root].inputs.quickshell as $node | .nodes[$node].locked.rev | select(type == "string" and test("^[0-9a-f]{40}$"))' <<< "$FLAKE_LOCK")
+          echo "quickshell_pin=$QS_PIN" >> "$GITHUB_OUTPUT"
+
       - name: Check if Update Needed
-        if: steps.branch.outputs.skip != 'true'
         id: update_needed
         run: |
           SHELL_VER="${{ steps.versions.outputs.shell }}"
@@ -197,40 +193,51 @@ jobs:
             g2 manifest upsert-from-url "https://github.com/caelestia-dots/cli/archive/refs/tags/v${CLI_VER}.tar.gz" "caelestia-cli-${CLI_VER}.tar.gz" gui-apps/caelestia-cli/Manifest
           fi
 
-      # There is deliberately no force push or branch recreation: GitHub will
-      # reject a normal push if somebody changed the branch during this run.
+      # The normal GitHub Actions token can leave PR CI awaiting approval.
+      # Use the same explicitly configured App/PAT as other overlay updaters.
+      - name: Select publishing authentication
+        id: auth
+        if: steps.branch.outputs.skip != 'true' && steps.update_needed.outputs.needed == 'true'
+        env:
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+          PAT_TOKEN: ${{ secrets.PAT_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$APP_ID" && -n "$APP_PRIVATE_KEY" ]]; then
+            echo 'type=app' >> "$GITHUB_OUTPUT"
+          elif [[ -n "$PAT_TOKEN" ]]; then
+            echo 'type=pat' >> "$GITHUB_OUTPUT"
+          else
+            echo '::error::Configure the overlay GitHub App or PAT_TOKEN so generated PR CI can run normally.'
+            exit 1
+          fi
+
+      - name: Generate App Token
+        if: steps.auth.outputs.type == 'app'
+        id: app_token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # Publish only the verified three-package delta using an exact receiver
+      # lease. Existing PR evidence is appended, never overwrites human notes.
       - name: Commit and push update safely
         if: steps.branch.outputs.skip != 'true' && steps.update_needed.outputs.needed == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.auth.outputs.type == 'app' && steps.app_token.outputs.token || secrets.PAT_TOKEN }}
+          EXPECTED_PR: ${{ steps.branch.outputs.pr }}
+          EXPECTED_REMOTE: ${{ steps.branch.outputs.remote }}
+          EXPECTED_LOCAL: ${{ steps.branch.outputs.local }}
+          SHELL_VER: ${{ steps.versions.outputs.shell }}
+          CLI_VER: ${{ steps.versions.outputs.cli }}
+          M3_PIN: ${{ steps.versions.outputs.m3shapes_pin }}
+          QS_PIN: ${{ steps.versions.outputs.quickshell_pin }}
         run: |
           set -euo pipefail
-          BRANCH=update-caelestia-stack
-          git add -A
-          if git diff --cached --quiet; then
-            echo '::notice::No generated changes to commit.'
-            exit 0
-          fi
-
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Update Caelestia stack (Shell ${{ steps.versions.outputs.shell }}, CLI ${{ steps.versions.outputs.cli }})"
-          git push origin "HEAD:refs/heads/$BRANCH"
-
-          OPEN_PR=$(gh pr list --state open --head "$BRANCH" --base main --json number --jq '.[0].number // empty')
-          if [ -n "$OPEN_PR" ]; then
-            echo "::notice::Updated existing Caelestia PR #$OPEN_PR without rewriting branch history."
-            exit 0
-          fi
-
-          cat > "$RUNNER_TEMP/caelestia-pr-body.md" <<'PR_BODY'
-          Updates Caelestia stack. See the generated ebuild and Manifest changes for the precise versions.
-
-          This is an automated PR. Please review dependencies, patches, and QuickShell compatibility before merging.
-
-          Steps to verify:
-          1. Check if new QuickShell minimum version is required.
-          2. Verify patches still apply.
-          3. Verify build manually.
-          PR_BODY
-          gh pr create --head "$BRANCH" --base main --title 'Update Caelestia stack' --body-file "$RUNNER_TEMP/caelestia-pr-body.md" --label 'automated pr'
+          bash "$RUNNER_TEMP/caelestia_publication.sh" publish
