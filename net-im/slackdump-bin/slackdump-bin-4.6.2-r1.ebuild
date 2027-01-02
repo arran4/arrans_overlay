@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: d42e4789b99aab016c1c9406c2756fa82e97f873
+#   commit: c12be72c6deb538dab8652cc645be87f8925e058
 #   workflow: .github/workflows/net-im-slackdump-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
@@ -18,7 +18,7 @@ SRC_URI+="https://github.com/rusq/slackdump/releases/download/v4.6.2/slackdump_L
 SRC_URI+=" -> ${P}-slackdump_Linux_i386.tar.gz  )  "
 RESTRICT="mirror"
 LICENSE=""
-LICENSE+="GNU General Public License v3.0"
+LICENSE+="AGPL-3+"
 SLOT="0"
 KEYWORDS="~amd64 ~arm64 ~x86"
 IUSE=""
