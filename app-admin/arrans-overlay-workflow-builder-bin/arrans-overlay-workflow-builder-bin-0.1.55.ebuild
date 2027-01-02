@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 4805b1cee873705101bfdebe3c73636a446bed79
+#   commit: e4b377dfbf01207c418d9bd9e4a399bef8af88dd
 #   workflow: .github/workflows/app-admin-arrans-overlay-workflow-builder-bin-up
 #             date.yaml
 EAPI=8
@@ -11,7 +11,7 @@ DESCRIPTION+="a special purpose handler for .appimage binary files"
 HOMEPAGE=""
 SRC_URI=""
 SRC_URI+=" amd64? (   "
-SRC_URI+="https://github.com/arran4/arrans_overlay_workflow_builder/releases/download/v0.1.54/arrans_overlay_workflow_builder_0.1.54_linux_amd64.tar.gz "
+SRC_URI+="https://github.com/arran4/arrans_overlay_workflow_builder/releases/download/v0.1.55/arrans_overlay_workflow_builder_0.1.55_linux_amd64.tar.gz "
 SRC_URI+=" -> ${P}-arrans_overlay_workflow_builder_${PV}_linux_amd64.tar.gz  ) "
 SRC_URI+=" "
 RESTRICT="mirror"

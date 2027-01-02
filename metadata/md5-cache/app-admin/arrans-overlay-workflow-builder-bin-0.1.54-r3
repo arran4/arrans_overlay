@@ -1,9 +1,0 @@
-DESCRIPTION=A gentoo overlay ebuild workflow builder generator for -bin with  a special purpose handler for .appimage binary files
-EAPI=8
-IUSE=doc
-KEYWORDS=~amd64
-LICENSE=unknown
-RESTRICT=mirror
-SLOT=0
-SRC_URI=amd64? ( https://github.com/arran4/arrans_overlay_workflow_builder/releases/download/v0.1.54/arrans_overlay_workflow_builder_0.1.54_linux_amd64.tar.gz -> arrans-overlay-workflow-builder-bin-0.1.54-arrans_overlay_workflow_builder_0.1.54_linux_amd64.tar.gz )
-_md5_=25595743f94031b8df79e5dc5cadbaee
