@@ -37,6 +37,14 @@ on:
       candidate-hypro-sha:
         type: string
         default: ''
+      candidate-master-cache-key:
+        description: Exact same-run native master snapshot cache key staged by the receiver
+        type: string
+        default: ''
+      candidate-master-sha256:
+        description: SHA256 of the staged native master archive (from the producer job)
+        type: string
+        default: ''
   workflow_dispatch:
   push:
     branches:
@@ -59,6 +67,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
+      masters_cache_key: ${{ steps.masters.outputs.cache_key }}
+      masters_sha256: ${{ steps.masters.outputs.sha256 }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -110,6 +120,83 @@ jobs:
           echo "matrix={\"include\":$MATRIX_JSON}" >> "$GITHUB_OUTPUT"
           echo "Generated matrix: $MATRIX_JSON"
 
+      - name: Prepare required master snapshot once
+        id: masters
+        if: steps.set-matrix.outputs.matrix != '{"include":[]}' || inputs.candidate-cache-compare
+        env:
+          STAGED_CACHE_KEY: ${{ inputs.candidate-master-cache-key }}
+          STAGED_SHA256: ${{ inputs.candidate-master-sha256 }}
+          GURU_SHA: ${{ inputs.candidate-guru-sha }}
+          HYPRO_SHA: ${{ inputs.candidate-hypro-sha }}
+          CANDIDATE_BASE: ${{ inputs.candidate-base }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$STAGED_CACHE_KEY" || -n "$STAGED_SHA256" ]]; then
+            [[ -n "$CANDIDATE_BASE" && "$STAGED_SHA256" =~ ^[0-9a-f]{64}$ && "$STAGED_CACHE_KEY" =~ ^receiver-masters-v1-${GITHUB_RUN_ID}-[0-9]+-${STAGED_SHA256}$ ]]
+            cache_key=$STAGED_CACHE_KEY
+            sha=$STAGED_SHA256
+          else
+            # Exact independent candidate verification must never resolve new
+            # mutable tips when no staged archive is supplied.
+            if [[ -n "$CANDIDATE_BASE" ]]; then
+              [[ "$GURU_SHA" =~ ^[0-9a-f]{40}$ && "$HYPRO_SHA" =~ ^[0-9a-f]{40}$ ]]
+            fi
+            archive="$RUNNER_TEMP/master-overlays.tar.gz"
+            bash scripts/gentoo-master-snapshot.sh create "$archive" "$RUNNER_TEMP/masters" "$GURU_SHA" "$HYPRO_SHA"
+            sha=$(sha256sum "$archive" | cut -d' ' -f1)
+            cache_key="matrix-masters-v1-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$sha"
+            printf 'Master archive bytes: %s\n' "$(stat -c %s "$archive")"
+          fi
+          printf 'Master snapshot cache %s, SHA256 %s\n' "$cache_key" "$sha"
+          printf 'cache_key=%s\nsha256=%s\n' "$cache_key" "$sha" >> "$GITHUB_OUTPUT"
+      # Public master dependencies use the cache allowance, not artifact quota.
+      # Cache keys are immutable and run/attempt/digest-bound: no prefix restore.
+      - name: Save native master snapshot to cache
+        uses: actions/cache/save@v5
+        if: steps.masters.outputs.cache_key != '' && inputs.candidate-master-cache-key == ''
+        with:
+          key: ${{ steps.masters.outputs.cache_key }}
+          path: ${{ runner.temp }}/master-overlays.tar.gz
+      # Save can report a warning without failing, so verify it exists before
+      # launching dozens of package cells. Lookup only does not download.
+      - name: Confirm native master cache was saved
+        id: master-cache-lookup
+        uses: actions/cache/restore@v5
+        if: steps.masters.outputs.cache_key != '' && inputs.candidate-master-cache-key == ''
+        with:
+          key: ${{ steps.masters.outputs.cache_key }}
+          path: ${{ runner.temp }}/master-overlays.tar.gz
+          lookup-only: true
+          fail-on-cache-miss: true
+      - name: Require exact native master cache
+        if: steps.masters.outputs.cache_key != '' && inputs.candidate-master-cache-key == ''
+        env:
+          CACHE_HIT: ${{ steps.master-cache-lookup.outputs.cache-hit }}
+        run: |
+          [[ "$CACHE_HIT" == true ]] || { echo "::error::Exact native master cache unavailable; package validation not started."; exit 1; }
+      - name: Restore staged native master cache
+        id: staged-master-cache
+        uses: actions/cache/restore@v5
+        if: steps.masters.outputs.cache_key != '' && inputs.candidate-master-cache-key != ''
+        with:
+          key: ${{ steps.masters.outputs.cache_key }}
+          path: ${{ runner.temp }}/master-overlays.tar.gz
+          fail-on-cache-miss: true
+      - name: Check staged snapshot before admitting the native matrix
+        if: steps.masters.outputs.cache_key != '' && inputs.candidate-master-cache-key != ''
+        env:
+          CACHE_HIT: ${{ steps.staged-master-cache.outputs.cache-hit }}
+          MASTER_SHA: ${{ steps.masters.outputs.sha256 }}
+          GURU_SHA: ${{ inputs.candidate-guru-sha }}
+          HYPRO_SHA: ${{ inputs.candidate-hypro-sha }}
+        run: |
+          set -euo pipefail
+          [[ "$CACHE_HIT" == true ]]
+          bash scripts/gentoo-master-snapshot.sh extract "$RUNNER_TEMP/master-overlays.tar.gz" "$RUNNER_TEMP/masters" "$MASTER_SHA"
+          [[ "$GURU_SHA" =~ ^[0-9a-f]{40}$ && "$HYPRO_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git -C "$RUNNER_TEMP/masters/guru" rev-parse HEAD)" == "$GURU_SHA" ]]
+          [[ "$(git -C "$RUNNER_TEMP/masters/hyproverlay" rev-parse HEAD)" == "$HYPRO_SHA" ]]
+
   # Optional independent native comparison for cache-tool/debugging work.
   # The ordinary receiver validates staged cache and builds packages instead.
   verify-candidate-cache:
@@ -128,6 +215,13 @@ jobs:
         with:
           name: gentoo-candidate
           path: ${{ runner.temp }}/gentoo-candidate
+      - name: Restore exact native master cache
+        id: native-master-cache
+        uses: actions/cache/restore@v5
+        with:
+          key: ${{ needs.prepare.outputs.masters_cache_key }}
+          path: ${{ runner.temp }}/master-overlays.tar.gz
+          fail-on-cache-miss: true
       - name: Verify exact cache entries against staging-resolved Gentoo environment
         env:
           CANDIDATE_BASE: ${{ inputs.candidate-base }}
@@ -137,6 +231,8 @@ jobs:
           PORTAGE_DIGEST: ${{ inputs.candidate-portage-digest }}
           GURU_SHA: ${{ inputs.candidate-guru-sha }}
           HYPRO_SHA: ${{ inputs.candidate-hypro-sha }}
+          CACHE_HIT: ${{ steps.native-master-cache.outputs.cache-hit }}
+          MASTER_SHA: ${{ needs.prepare.outputs.masters_sha256 }}
         run: |
           set -euo pipefail
           [[ "$CANDIDATE_BASE" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$CANDIDATE_BASE" ]]
@@ -151,15 +247,10 @@ jobs:
           [[ "$GURU_SHA" =~ ^[0-9a-f]{40}$ && "$HYPRO_SHA" =~ ^[0-9a-f]{40}$ ]]
           candidate="$RUNNER_TEMP/gentoo-candidate"
           bash scripts/test-pull-packager-candidate.sh "$candidate" --apply-only true
-          for spec in "guru https://github.com/gentoo-mirror/guru.git $GURU_SHA" "hyproverlay https://codeberg.org/hyproverlay/hyproverlay.git $HYPRO_SHA"; do
-            read -r name url commit <<< "$spec"
-            path="$RUNNER_TEMP/masters/$name"
-            mkdir -p "$path"
-            git -C "$path" init -q
-            git -C "$path" fetch --depth 1 "$url" "$commit"
-            git -C "$path" checkout --detach "$commit"
-            [[ "$(git -C "$path" rev-parse HEAD)" == "$commit" ]]
-          done
+          [[ "$CACHE_HIT" == true ]]
+          bash scripts/gentoo-master-snapshot.sh extract "$RUNNER_TEMP/master-overlays.tar.gz" "$RUNNER_TEMP/masters" "$MASTER_SHA"
+          [[ "$(git -C "$RUNNER_TEMP/masters/guru" rev-parse HEAD)" == "$GURU_SHA" ]]
+          [[ "$(git -C "$RUNNER_TEMP/masters/hyproverlay" rev-parse HEAD)" == "$HYPRO_SHA" ]]
           docker pull --platform linux/amd64 "$STAGE3_IMAGE"
           docker pull --platform linux/amd64 "$PORTAGE_IMAGE"
           docker create --name cache-portage "$PORTAGE_IMAGE"
@@ -208,6 +299,22 @@ jobs:
         env:
           REQUIRE_CACHE: ${{ inputs.candidate-cache-required || inputs.candidate-cache-compare }}
         run: bash scripts/test-pull-packager-candidate.sh "$RUNNER_TEMP/gentoo-candidate" --apply-only "$REQUIRE_CACHE"
+
+      - name: Restore exact native master cache
+        id: native-master-cache
+        uses: actions/cache/restore@v5
+        with:
+          key: ${{ needs.prepare.outputs.masters_cache_key }}
+          path: ${{ runner.temp }}/master-overlays.tar.gz
+          fail-on-cache-miss: true
+      - name: Verify native master snapshot
+        env:
+          CACHE_HIT: ${{ steps.native-master-cache.outputs.cache-hit }}
+          MASTER_SHA: ${{ needs.prepare.outputs.masters_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$CACHE_HIT" == true ]]
+          bash scripts/gentoo-master-snapshot.sh extract "$RUNNER_TEMP/master-overlays.tar.gz" "$RUNNER_TEMP/masters" "$MASTER_SHA"
 
       - name: Resolve Gentoo build environment
         id: gentoo-environment
@@ -262,6 +369,8 @@ jobs:
             --name gentoo \
             --volumes-from portage \
             --volume "${GITHUB_WORKSPACE}:/var/db/repos/arrans-overlay:ro" \
+            --volume "$RUNNER_TEMP/masters/guru:/var/db/repos/guru:ro" \
+            --volume "$RUNNER_TEMP/masters/hyproverlay:/var/db/repos/hyproverlay:ro" \
             --volume "/var/cache/distfiles:/var/cache/distfiles:rw" \
             --volume "/var/cache/binpkgs:/var/cache/binpkgs:rw" \
             --volume "$RUNNER_TEMP/gentoo-build-logs:/ci-logs:rw" \
@@ -325,17 +434,13 @@ jobs:
           printf "%s\n" \
             "[guru]" \
             "location = /var/db/repos/guru" \
-            "sync-type = git" \
-            "sync-uri = https://github.com/gentoo-mirror/guru.git" \
-            "auto-sync = yes" \
+            "auto-sync = no" \
             > /etc/portage/repos.conf/guru.conf
 
           printf "%s\n" \
             "[hyproverlay]" \
             "location = /var/db/repos/hyproverlay" \
-            "sync-type = git" \
-            "sync-uri = https://codeberg.org/hyproverlay/hyproverlay.git" \
-            "auto-sync = yes" \
+            "auto-sync = no" \
             > /etc/portage/repos.conf/hyproverlay.conf
 
           printf "%s\n" \
@@ -379,8 +484,14 @@ jobs:
             > /etc/portage/package.use/zz-ci-required-use
 
           run_emerge bootstrap-git -v dev-vcs/git
-          run_emerge sync-guru --sync guru
-          run_emerge sync-hyproverlay --sync hyproverlay
+          # Both configured masters were verified and mounted read-only from
+          # the same workflow-run snapshot. Never contact upstream per cell.
+          test -f /var/db/repos/guru/metadata/layout.conf
+          test -f /var/db/repos/hyproverlay/metadata/layout.conf
+          # Host-owned, immutable repositories mounted into this disposable
+          # root-run container may be inspected by Git-aware QA checks.
+          git config --system --add safe.directory /var/db/repos/guru
+          git config --system --add safe.directory /var/db/repos/hyproverlay
 
           # Install pkgcheck
           run_emerge bootstrap-pkgcheck -v dev-util/pkgcheck
