@@ -7,4 +7,4 @@ LICENSE=MIT
 RESTRICT=mirror
 SLOT=0
 SRC_URI=amd64? ( https://github.com/arran4/podcast-cdr-manager/releases/download/v0.0.9/podcastcdrmanager_0.0.9_linux_amd64.tar.gz -> podcast-cdr-manager-bin-0.0.9-podcastcdrmanager_0.0.9_linux_amd64.tar.gz ) arm? ( https://github.com/arran4/podcast-cdr-manager/releases/download/v0.0.9/podcastcdrmanager_0.0.9_linux_armv6.tar.gz -> podcast-cdr-manager-bin-0.0.9-podcastcdrmanager_0.0.9_linux_armv6.tar.gz ) arm64? ( https://github.com/arran4/podcast-cdr-manager/releases/download/v0.0.9/podcastcdrmanager_0.0.9_linux_arm64.tar.gz -> podcast-cdr-manager-bin-0.0.9-podcastcdrmanager_0.0.9_linux_arm64.tar.gz )
-_md5_=050b5bb3f037ea3b4178f82e3840077c
+_md5_=275133eecbbbe041e4ae5063e9166878
