@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Generated via:
 #   repository: https://github.com/arran4/arrans_overlay
-#   commit: 686e4e1902210b560da91cd218b5365eda32cd80
+#   commit: daf06fe908fa9a5643345c85bed52a93d15a137f
 #   workflow: .github/workflows/media-sound-go-playerctl-bin-update.yaml
 EAPI=8
 DESCRIPTION=""
