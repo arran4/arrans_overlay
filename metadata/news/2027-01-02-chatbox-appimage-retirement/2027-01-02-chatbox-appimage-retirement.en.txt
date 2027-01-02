@@ -1,0 +1,42 @@
+Title: Chatbox AppImage package retired
+Author: Arran Ubels (+ AI) <gentoo@arran4.com>
+Posted: 2027-01-02
+Revision: 1
+News-Item-Format: 2.0
+Display-If-Installed: app-misc/chatbox-appimage
+
+This overlay no longer maintains the old Chatbox Community
+Edition 0.10.4 AppImage package. New upstream release notes
+link to vendor-hosted downloads rather than the GitHub
+AppImage assets expected by the generated updater.
+
+For the vendor's current Official Edition, download directly
+from its Linux download page:
+
+  https://chatboxai.app/en/download
+
+The vendor offers amd64 and arm64 Debian packages and
+AppImages. The Debian packages are appropriate on compatible
+Debian-based systems; do not install them with dpkg on Gentoo.
+On Gentoo, consider the vendor's standalone AppImage. These
+vendor binaries are not asserted to be the GPL Community
+Edition or redistributed by this overlay.
+
+The GPLv3 Community Edition source remains available at:
+
+  https://github.com/chatboxai/chatbox
+
+A source-built Gentoo ebuild or Flatpak would need separate
+build and licensing verification. No official Flathub
+replacement has been verified.
+
+Back up or export your conversations and settings first.
+The editions may store data in different locations. Keep
+the existing package until the replacement has been tested
+with your data. Once it is working, deselect the retired
+package and review the proposed removal:
+
+  emerge --deselect app-misc/chatbox-appimage
+  emerge --ask --depclean app-misc/chatbox-appimage
+
+Retirement does not remove existing application data.
