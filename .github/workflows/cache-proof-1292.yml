@@ -1,0 +1,10 @@
+name: Inert cache proof staging
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  inert:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'No action enabled on staging ref.'
